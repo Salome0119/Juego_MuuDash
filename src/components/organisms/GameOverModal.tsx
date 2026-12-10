@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from '../atoms/Button';
+import { DebugLevelSelector } from '../molecules/DebugLevelSelector';
 import { COLORS } from '../../constants/theme';
 
 interface GameOverModalProps {
@@ -9,6 +10,7 @@ interface GameOverModalProps {
   bestScore?: number;
   onRestart: () => void;
   onExit?: () => void;
+  onSelectLevel?: (level: number) => void;
 }
 
 const Medal: React.FC = () => {
@@ -29,6 +31,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   bestScore = 0,
   onRestart,
   onExit,
+  onSelectLevel,
 }) => {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onRestart}>
@@ -52,6 +55,13 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                 <Text style={styles.recordValue}>{bestScore}</Text>
               </View>
             </View>
+
+            {onSelectLevel && (
+              <View style={styles.debugRow}>
+                <Text style={styles.debugLabel}>DEV · IR A NIVEL</Text>
+                <DebugLevelSelector inline onSelectLevel={onSelectLevel} />
+              </View>
+            )}
 
             <View style={styles.buttonWrapper}>
               <Button title="Reintentar" onPress={onRestart} />
@@ -211,6 +221,17 @@ const styles = StyleSheet.create({
     color: '#b8860b',
     fontSize: 17,
     fontWeight: '900',
+  },
+  debugRow: {
+    marginTop: 16,
+    alignItems: 'center',
+  },
+  debugLabel: {
+    color: '#8a5a00',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+    marginBottom: 6,
   },
   buttonWrapper: {
     marginTop: 18,

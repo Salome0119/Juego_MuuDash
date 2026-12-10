@@ -4,16 +4,15 @@ import {
   ImageSourcePropType,
   StyleProp,
   StyleSheet,
+  View,
   ViewStyle,
 } from 'react-native';
-import { CowWeapon } from './Cow';
+import { COW_HEIGHT, COW_WIDTH, CowWeapon } from './Cow';
 
 const CANVAS_WIDTH = 1376;
 const CANVAS_HEIGHT = 768;
-const BOX_WIDTH = 140;
-const BOX_HEIGHT = 110;
-const VISIBLE_WIDTH = 116;
-const VISIBLE_HEIGHT = 92;
+const BOX_WIDTH = COW_WIDTH;
+const BOX_HEIGHT = COW_HEIGHT;
 
 interface MermaidFrame {
   source: ImageSourcePropType;
@@ -75,16 +74,14 @@ const frameStyle = (frame: MermaidFrame) => {
   const contentWidth = frame.right - frame.left;
   const contentHeight = frame.bottom - frame.top;
   const scale = Math.min(
-    VISIBLE_WIDTH / contentWidth,
-    VISIBLE_HEIGHT / contentHeight
+    BOX_WIDTH / contentWidth,
+    BOX_HEIGHT / contentHeight
   );
-  const drawnWidth = contentWidth * scale;
-  const drawnHeight = contentHeight * scale;
   return {
     position: 'absolute' as const,
-    left: (BOX_WIDTH - drawnWidth) / 2 - frame.left * scale,
+    left: (BOX_WIDTH - contentWidth * scale) / 2 - frame.left * scale,
     bottom:
-      (BOX_HEIGHT - drawnHeight) / 2 -
+      (BOX_HEIGHT - contentHeight * scale) / 2 -
       (CANVAS_HEIGHT - frame.bottom) * scale,
     width: CANVAS_WIDTH * scale,
     height: CANVAS_HEIGHT * scale,
@@ -98,6 +95,7 @@ export interface MermaidCowProps {
   upgradedWeapon: boolean;
   weapon?: CowWeapon | null;
   diving: boolean;
+  rising?: boolean;
   now: number;
   opacity?: number;
   style?: StyleProp<ViewStyle>;
@@ -110,20 +108,12 @@ export const MermaidCow: React.FC<MermaidCowProps> = ({
   upgradedWeapon,
   weapon = null,
   diving,
+  rising = false,
   now,
   opacity = 1,
   style,
 }) => {
-  const [rotation] = useState(() => new Animated.Value(0));
   const [bob] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    Animated.timing(rotation, {
-      toValue: diving ? (facing === 'left' ? -24 : 24) : 0,
-      duration: 240,
-      useNativeDriver: true,
-    }).start();
-  }, [diving, facing, rotation]);
 
   useEffect(() => {
     const animation = Animated.loop(
@@ -148,9 +138,19 @@ export const MermaidCow: React.FC<MermaidCowProps> = ({
     ? upgradedWeapon
       ? ATTACK_UPGRADED_FRAME
       : ATTACK_FRAME
-    : isMoving
+    : isMoving || diving || rising
       ? SWIM_FRAMES[Math.floor(now * 6) % SWIM_FRAMES.length]
       : FLOAT_FRAME;
+
+  const rotation = diving
+    ? facing === 'left'
+      ? '-90deg'
+      : '90deg'
+    : rising
+      ? facing === 'left'
+        ? '90deg'
+        : '-90deg'
+      : '0deg';
 
   return (
     <Animated.View
@@ -160,44 +160,49 @@ export const MermaidCow: React.FC<MermaidCowProps> = ({
         style,
         {
           opacity,
-          transform: [
-            { translateY: bob },
-            {
-              rotate: rotation.interpolate({
-                inputRange: [-30, 30],
-                outputRange: ['-30deg', '30deg'],
-              }),
-            },
-            { scaleX: facing === 'left' ? -1 : 1 },
-          ],
+          transform: [{ translateY: bob }],
         },
       ]}
     >
-      <Animated.Image
-        source={frame.source}
-        style={frameStyle(frame)}
-        resizeMode="stretch"
-        fadeDuration={0}
-        accessible
-        accessibilityLabel="Vaquita sirena"
-      />
-      {weapon && (
+      <View
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          width: BOX_WIDTH,
+          height: BOX_HEIGHT,
+          transform: [
+            { rotate: rotation },
+            { scaleX: facing === 'left' ? -1 : 1 },
+          ],
+        }}
+      >
         <Animated.Image
-          source={weapon.source}
-          style={[
-            styles.weapon,
-            {
-              left: weapon.left,
-              top: weapon.top,
-              width: weapon.width,
-              height: weapon.height,
-            },
-          ]}
+          source={frame.source}
+          style={frameStyle(frame)}
           resizeMode="contain"
           fadeDuration={0}
-          accessible={false}
+          accessible
+          accessibilityLabel="Vaquita sirena"
         />
-      )}
+        {weapon && (
+          <Animated.Image
+            source={weapon.source}
+            style={[
+              styles.weapon,
+              {
+                left: weapon.left,
+                top: weapon.top,
+                width: weapon.width,
+                height: weapon.height,
+              },
+            ]}
+            resizeMode="contain"
+            fadeDuration={0}
+            accessible={false}
+          />
+        )}
+      </View>
     </Animated.View>
   );
 };
