@@ -29,6 +29,7 @@ const ControlPressable: React.FC<ControlPressableProps> = ({
 }) => {
   const pointersRef = useRef(new Set<string>());
   const activeRef = useRef(false);
+  const activePointerRef = useRef<string | null>(null);
 
   const activate = useCallback(() => {
     if (activeRef.current) {
@@ -51,9 +52,7 @@ const ControlPressable: React.FC<ControlPressableProps> = ({
   }, [activate]);
 
   const handlePressOut = useCallback(() => {
-    if (pointersRef.current.size === 0) {
-      deactivate();
-    }
+    deactivate();
   }, [deactivate]);
 
   const handleTouch = useCallback(
@@ -62,14 +61,17 @@ const ControlPressable: React.FC<ControlPressableProps> = ({
       for (const touch of touches) {
         if (isStart) {
           pointersRef.current.add(touch.identifier);
+          if (activePointerRef.current === null) {
+            activePointerRef.current = touch.identifier;
+            activate();
+          }
         } else {
           pointersRef.current.delete(touch.identifier);
+          if (touch.identifier === activePointerRef.current) {
+            activePointerRef.current = null;
+            deactivate();
+          }
         }
-      }
-      if (isStart) {
-        activate();
-      } else if (pointersRef.current.size === 0) {
-        deactivate();
       }
     },
     [activate, deactivate]
@@ -97,7 +99,7 @@ const ControlPressable: React.FC<ControlPressableProps> = ({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchCancel}
-      hitSlop={hitSlop ?? { top: 10, bottom: 10, left: 10, right: 10 }}
+      hitSlop={hitSlop ?? { top: 14, bottom: 14, left: 14, right: 14 }}
       style={style}
     >
       {children}

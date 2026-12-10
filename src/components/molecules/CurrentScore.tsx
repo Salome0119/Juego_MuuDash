@@ -4,11 +4,12 @@ import { COLORS } from '../../constants/theme';
 
 interface CurrentScoreProps {
   score: number;
+  top?: number;
 }
 
-export const CurrentScore: React.FC<CurrentScoreProps> = ({ score }) => {
+export const CurrentScore: React.FC<CurrentScoreProps> = ({ score, top }) => {
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, top !== undefined && { top }]}>
       <Text style={styles.scoreText}>{score}</Text>
       <Text style={styles.label}>PUNTOS</Text>
     </View>

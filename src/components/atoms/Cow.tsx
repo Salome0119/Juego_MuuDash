@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, Image, ImageSourcePropType, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 
-export const COW_WIDTH = 77;
-export const COW_HEIGHT = 66;
+export const COW_WIDTH = 110;
+export const COW_HEIGHT = 90;
 
 /**
  * Arma equipada: se dibuja encima del sprite de la vaquita, dentro del mismo
@@ -124,7 +124,8 @@ export const Cow: React.FC<CowProps> = ({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
   },
   image: {
     backgroundColor: 'transparent',

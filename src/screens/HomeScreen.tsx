@@ -1,199 +1,328 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  ImageBackground,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Cow } from '../components/atoms/Cow';
-import { Button } from '../components/atoms/Button';
-import { COLORS, useScreenDimensions } from '../constants/theme';
 
-interface HomeScreenProps {
+const HERO_SPRITE = require('../../assets/vaquita/caminando2.0.png');
+const TITLE = 'MuuDash';
+const SUBTITLE = 'Corre, salta y esquiva los obstáculos con los controles';
+
+export interface HomeScreenProps {
   onStartGame: () => void;
+  onLogin: () => void;
 }
 
-interface CloudProps {
-  top: number;
-  left: number;
-  scale?: number;
-  duration?: number;
-  delay?: number;
-  opacity?: number;
-}
-
-const Cloud: React.FC<CloudProps> = ({
-  top,
-  left,
-  scale = 1,
-  duration = 5000,
-  delay = 0,
-  opacity = 0.85,
+export const HomeScreen: React.FC<HomeScreenProps> = ({
+  onStartGame,
+  onLogin,
 }) => {
-  const [drift] = useState(() => new Animated.Value(0));
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [float] = useState(() => new Animated.Value(0));
+  const [breathe] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    const animation = Animated.loop(
+    const floatLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(drift, {
+        Animated.timing(float, {
           toValue: 1,
-          duration,
+          duration: 1500,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
-        Animated.timing(drift, {
+        Animated.timing(float, {
           toValue: 0,
-          duration,
+          duration: 1500,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    const breathLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, {
+          toValue: 1,
+          duration: 1150,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(breathe, {
+          toValue: 0,
+          duration: 1150,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
       ])
     );
 
-    const timer = setTimeout(() => animation.start(), delay);
+    floatLoop.start();
+    breathLoop.start();
 
     return () => {
-      clearTimeout(timer);
-      animation.stop();
+      floatLoop.stop();
+      breathLoop.stop();
     };
-  }, [drift, duration, delay]);
+  }, [float, breathe]);
 
-  const translateX = drift.interpolate({
+  const compact = height < 520;
+  const mascotWidth = Math.max(118, Math.min(188, width * 0.18));
+  const mascotHeight = mascotWidth * 0.78;
+  const titleSize = Math.max(30, Math.min(52, width * 0.058));
+  const subtitleSize = Math.max(13, Math.min(17, width * 0.022));
+
+  const mascotTranslateY = float.interpolate({
     inputRange: [0, 1],
-    outputRange: [0, 18],
+    outputRange: [0, -10],
+  });
+  const mascotScale = breathe.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.035],
+  });
+  const shadowOpacity = float.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.3, 0.16],
   });
 
   return (
-    <Animated.View
-      style={[styles.cloud, { top, left, opacity, transform: [{ translateX }, { scale }] }]}
+    <ImageBackground
+      source={require('../../assets/fondos/fondo_inicio.webp')}
+      style={[styles.background, { width, height }]}
+      imageStyle={styles.backgroundImage}
+      resizeMode="cover"
+      accessible={false}
     >
-      <View style={[styles.cloudPuff, styles.cloudPuffSmall]} />
-      <View style={[styles.cloudPuff, styles.cloudPuffLarge]} />
-      <View style={[styles.cloudPuff, styles.cloudPuffMedium]} />
-    </Animated.View>
-  );
-};
-
-export const HomeScreen: React.FC<HomeScreenProps> = ({ onStartGame }) => {
-  const { width, height } = useScreenDimensions();
-
-  return (
-    <View style={styles.container}>
-      <Cloud top={70} left={-20} duration={5200} />
-      <Cloud top={148} left={width - 92} scale={0.8} duration={4400} delay={500} opacity={0.75} />
-      <Cloud top={height * 0.3} left={20} scale={0.65} duration={6200} delay={1100} opacity={0.6} />
-      <Cloud
-        top={height - 190}
-        left={width - 134}
-        scale={1.1}
-        duration={4800}
-        delay={300}
-        opacity={0.7}
+      <View style={styles.scrim} pointerEvents="none" />
+      <View
+        style={[
+          styles.centerVignette,
+          { width: Math.min(760, width * 0.94), height: Math.min(560, height * 0.9) },
+        ]}
+        pointerEvents="none"
       />
 
-      <View style={styles.content}>
-        <View style={styles.mascot}>
-          <Cow width={150} height={118} rotation={-8} />
+      <View
+        style={[
+          styles.content,
+          {
+            gap: compact ? 10 : 18,
+            paddingHorizontal: Math.max(20, width * 0.04),
+            paddingTop: insets.top + 8,
+            paddingBottom: insets.bottom + 8,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.mascotArea,
+            { width: mascotWidth + 32, height: mascotHeight + 34 },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.mascotShadow,
+              {
+                width: mascotWidth * 0.72,
+                opacity: shadowOpacity,
+              },
+            ]}
+          />
+          <Animated.View
+            style={[
+              styles.mascotFloat,
+              { transform: [{ translateY: mascotTranslateY }, { scale: mascotScale }] },
+            ]}
+          >
+            <Cow
+              width={mascotWidth}
+              height={mascotHeight}
+              rotation={-6}
+              spriteSource={HERO_SPRITE}
+            />
+          </Animated.View>
         </View>
 
         <View style={styles.titlePanel}>
-          <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>
-            Vaca Aventurera
+          <Text
+            style={[styles.title, { fontSize: titleSize }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {TITLE}
           </Text>
         </View>
 
-        <Text style={styles.subtitle}>
-          Corre, salta y esquiva los obstáculos con los controles
+        <Text style={[styles.subtitle, { fontSize: subtitleSize }]}>
+          {SUBTITLE}
         </Text>
 
-        <View style={styles.buttonWrapper}>
-          <Button title="Iniciar Juego" onPress={onStartGame} />
-        </View>
+        <Pressable
+          onPress={onStartGame}
+          accessibilityRole="button"
+          accessibilityLabel="Iniciar Juego"
+          style={({ pressed }) => [
+            styles.startButton,
+            pressed && styles.startButtonPressed,
+          ]}
+        >
+          <Text style={styles.startButtonText}>Iniciar Juego</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={onLogin}
+          accessibilityRole="button"
+          accessibilityLabel="Iniciar Sesión"
+          style={({ pressed }) => [
+            styles.loginButton,
+            pressed && styles.loginButtonPressed,
+          ]}
+        >
+          <Text style={styles.loginButtonText}>Iniciar Sesión</Text>
+        </Pressable>
       </View>
-    </View>
+    </ImageBackground>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.primary,
+  background: {
+    ...StyleSheet.absoluteFill,
+    width: '100%',
+    height: '100%',
     justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#0b1026',
+  },
+  backgroundImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  scrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(6, 8, 30, 0.28)',
+  },
+  centerVignette: {
+    position: 'absolute',
+    borderRadius: 48,
+    backgroundColor: 'rgba(8, 10, 36, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   content: {
     alignItems: 'center',
-    paddingHorizontal: 28,
-    gap: 20,
+    justifyContent: 'center',
+    width: '100%',
+    maxWidth: 760,
     zIndex: 1,
   },
-  cloud: {
-    position: 'absolute',
-    width: 96,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: COLORS.text,
-  },
-  cloudPuff: {
-    position: 'absolute',
-    backgroundColor: COLORS.text,
-  },
-  cloudPuffSmall: {
-    left: 12,
-    top: -12,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-  },
-  cloudPuffLarge: {
-    left: 34,
-    top: -22,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-  },
-  cloudPuffMedium: {
-    right: 8,
-    top: -10,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-  },
-  mascot: {
-    width: 160,
-    height: 128,
+  mascotArea: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+  },
+  mascotShadow: {
+    position: 'absolute',
+    bottom: 4,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#040615',
+  },
+  mascotFloat: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   titlePanel: {
-    borderWidth: 4,
-    borderColor: COLORS.text,
+    maxWidth: '100%',
+    paddingVertical: 10,
+    paddingHorizontal: 26,
     borderRadius: 24,
-    paddingVertical: 8,
-    paddingHorizontal: 22,
-    backgroundColor: 'rgba(0, 0, 0, 0.18)',
-    shadowColor: COLORS.textShadow,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 9,
+    backgroundColor: 'rgba(6, 8, 28, 0.5)',
+    borderWidth: 2,
+    borderColor: 'rgba(255, 214, 130, 0.7)',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    elevation: 12,
   },
   title: {
-    color: COLORS.bird,
-    fontSize: 46,
+    color: '#FFD36E',
     fontWeight: '900',
     textAlign: 'center',
-    letterSpacing: 2,
-    textShadowColor: COLORS.textShadow,
+    letterSpacing: 1.5,
+    textShadowColor: '#1a0f2e',
     textShadowOffset: { width: 0, height: 5 },
-    textShadowRadius: 4,
+    textShadowRadius: 6,
   },
   subtitle: {
-    color: COLORS.text,
-    fontSize: 17,
+    maxWidth: 560,
+    color: '#F4F0FF',
     fontWeight: '600',
     textAlign: 'center',
-    lineHeight: 24,
-    textShadowColor: COLORS.textShadow,
+    lineHeight: 23,
+    textShadowColor: '#050817',
     textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 3,
+    textShadowRadius: 4,
   },
-  buttonWrapper: {
-    marginTop: 12,
+  startButton: {
+    minWidth: 224,
+    minHeight: 54,
+    paddingVertical: 14,
+    paddingHorizontal: 40,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FF9F1C',
+    borderWidth: 2,
+    borderColor: '#FFF3D6',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  startButtonPressed: {
+    backgroundColor: '#F48013',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+    elevation: 4,
+    transform: [{ translateY: 2 }],
+  },
+  startButtonText: {
+    color: '#2A1405',
+    fontSize: 19,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  loginButton: {
+    minWidth: 200,
+    minHeight: 46,
+    paddingVertical: 11,
+    paddingHorizontal: 32,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(12, 20, 48, 0.7)',
+    borderWidth: 2,
+    borderColor: '#8FE9FF',
+  },
+  loginButtonPressed: {
+    backgroundColor: 'rgba(20, 32, 70, 0.9)',
+    opacity: 0.92,
+  },
+  loginButtonText: {
+    color: '#CFF6FF',
+    fontSize: 16,
+    fontWeight: '900',
+    letterSpacing: 0.4,
   },
 });
