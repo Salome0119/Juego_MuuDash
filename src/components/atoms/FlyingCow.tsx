@@ -17,10 +17,10 @@ import { COW_HEIGHT, COW_WIDTH, CowWeapon } from './Cow';
 
 const CANVAS_WIDTH = 439;
 const CANVAS_HEIGHT = 372;
+const DEAD_CANVAS_WIDTH = 1376;
+const DEAD_CANVAS_HEIGHT = 768;
 const BOX_WIDTH = COW_WIDTH;
 const BOX_HEIGHT = COW_HEIGHT;
-const VISIBLE_WIDTH = 128;
-const VISIBLE_HEIGHT = 104;
 const FRAME_SECONDS = 0.16;
 const BOB_MS = 900;
 const TILT_DEGREES = 24;
@@ -80,8 +80,8 @@ const DEAD_FRAME: SpriteFrame = {
   top: 73,
   bottom: 721,
 };
-export const DEAD_BOX_WIDTH = 320;
-export const DEAD_BOX_HEIGHT = 280;
+export const DEAD_BOX_WIDTH = BOX_WIDTH;
+export const DEAD_BOX_HEIGHT = BOX_HEIGHT;
 
 const ATTACK_FRAME: FlyingFrame = {
   source: require('../../../assets/vaquita/vaquita_volando_ataque.png'),
@@ -103,8 +103,8 @@ const ATTACK_UPGRADED_FRAME: FlyingFrame = {
 
 const frameScale = (frame: SpriteFrame): number =>
   Math.min(
-    VISIBLE_WIDTH / (frame.right - frame.left),
-    VISIBLE_HEIGHT / (frame.bottom - frame.top)
+    BOX_WIDTH / (frame.right - frame.left),
+    BOX_HEIGHT / (frame.bottom - frame.top)
   );
 
 const frameStyle = (frame: SpriteFrame) => {
@@ -131,8 +131,8 @@ const deadFrameStyle = () => {
     position: 'absolute' as const,
     left: (DEAD_BOX_WIDTH - contentWidth * scale) / 2 - DEAD_FRAME.left * scale,
     top: (DEAD_BOX_HEIGHT - contentHeight * scale) / 2 - DEAD_FRAME.top * scale,
-    width: CANVAS_WIDTH * scale,
-    height: CANVAS_HEIGHT * scale,
+    width: DEAD_CANVAS_WIDTH * scale,
+    height: DEAD_CANVAS_HEIGHT * scale,
   };
 };
 
@@ -369,7 +369,6 @@ const styles = StyleSheet.create({
     width: BOX_WIDTH,
     height: BOX_HEIGHT,
     backgroundColor: 'transparent',
-    overflow: 'hidden',
   },
   weapon: {
     position: 'absolute',

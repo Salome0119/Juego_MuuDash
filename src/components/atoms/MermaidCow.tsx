@@ -9,13 +9,13 @@ import {
 } from 'react-native';
 import { COW_HEIGHT, COW_WIDTH, CowWeapon } from './Cow';
 
-const CANVAS_WIDTH = 1376;
-const CANVAS_HEIGHT = 768;
 const BOX_WIDTH = COW_WIDTH;
 const BOX_HEIGHT = COW_HEIGHT;
 
 interface MermaidFrame {
   source: ImageSourcePropType;
+  canvasWidth: number;
+  canvasHeight: number;
   left: number;
   right: number;
   top: number;
@@ -25,6 +25,8 @@ interface MermaidFrame {
 const SWIM_FRAMES: MermaidFrame[] = [
   {
     source: require('../../../assets/vaquita/nadando1.png'),
+    canvasWidth: 1376,
+    canvasHeight: 768,
     left: 344,
     right: 968,
     top: 256,
@@ -32,6 +34,8 @@ const SWIM_FRAMES: MermaidFrame[] = [
   },
   {
     source: require('../../../assets/vaquita/nadando2.png'),
+    canvasWidth: 1376,
+    canvasHeight: 768,
     left: 348,
     right: 1028,
     top: 228,
@@ -39,6 +43,8 @@ const SWIM_FRAMES: MermaidFrame[] = [
   },
   {
     source: require('../../../assets/vaquita/nadando3.png'),
+    canvasWidth: 1376,
+    canvasHeight: 768,
     left: 412,
     right: 1004,
     top: 116,
@@ -48,6 +54,8 @@ const SWIM_FRAMES: MermaidFrame[] = [
 
 const FLOAT_FRAME: MermaidFrame = {
   source: require('../../../assets/vaquita/nadando4.png'),
+  canvasWidth: 1376,
+  canvasHeight: 768,
   left: 524,
   right: 944,
   top: 252,
@@ -56,6 +64,8 @@ const FLOAT_FRAME: MermaidFrame = {
 
 const ATTACK_FRAME: MermaidFrame = {
   source: require('../../../assets/vaquita/sirena_ataque.png'),
+  canvasWidth: 1376,
+  canvasHeight: 768,
   left: 440,
   right: 936,
   top: 192,
@@ -64,27 +74,39 @@ const ATTACK_FRAME: MermaidFrame = {
 
 const ATTACK_UPGRADED_FRAME: MermaidFrame = {
   source: require('../../../assets/vaquita/sirena_ataque2.0.png'),
+  canvasWidth: 1376,
+  canvasHeight: 768,
   left: 440,
   right: 936,
   top: 192,
   bottom: 572,
 };
 
-const frameStyle = (frame: MermaidFrame) => {
+const DEAD_FRAME: MermaidFrame = {
+  source: require('../../../assets/vaquita/muerte_sirena.png'),
+  canvasWidth: 1320,
+  canvasHeight: 736,
+  left: 302,
+  right: 1044,
+  top: 73,
+  bottom: 695,
+};
+
+const frameStyle = (frame: MermaidFrame, boxWidth: number, boxHeight: number) => {
   const contentWidth = frame.right - frame.left;
   const contentHeight = frame.bottom - frame.top;
   const scale = Math.min(
-    BOX_WIDTH / contentWidth,
-    BOX_HEIGHT / contentHeight
+    boxWidth / contentWidth,
+    boxHeight / contentHeight
   );
   return {
     position: 'absolute' as const,
-    left: (BOX_WIDTH - contentWidth * scale) / 2 - frame.left * scale,
+    left: (boxWidth - contentWidth * scale) / 2 - frame.left * scale,
     bottom:
-      (BOX_HEIGHT - contentHeight * scale) / 2 -
-      (CANVAS_HEIGHT - frame.bottom) * scale,
-    width: CANVAS_WIDTH * scale,
-    height: CANVAS_HEIGHT * scale,
+      (boxHeight - contentHeight * scale) / 2 -
+      (frame.canvasHeight - frame.bottom) * scale,
+    width: frame.canvasWidth * scale,
+    height: frame.canvasHeight * scale,
   };
 };
 
@@ -97,8 +119,11 @@ export interface MermaidCowProps {
   diving: boolean;
   rising?: boolean;
   now: number;
+  dead?: boolean;
   opacity?: number;
   style?: StyleProp<ViewStyle>;
+  width?: number;
+  height?: number;
 }
 
 export const MermaidCow: React.FC<MermaidCowProps> = ({
@@ -110,12 +135,20 @@ export const MermaidCow: React.FC<MermaidCowProps> = ({
   diving,
   rising = false,
   now,
+  dead = false,
   opacity = 1,
   style,
+  width = BOX_WIDTH,
+  height = BOX_HEIGHT,
 }) => {
   const [bob] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
+    if (dead) {
+      bob.stopAnimation();
+      bob.setValue(0);
+      return;
+    }
     const animation = Animated.loop(
       Animated.sequence([
         Animated.timing(bob, {
@@ -132,25 +165,29 @@ export const MermaidCow: React.FC<MermaidCowProps> = ({
     );
     animation.start();
     return () => animation.stop();
-  }, [bob]);
+  }, [bob, dead]);
 
-  const frame = isShooting
-    ? upgradedWeapon
-      ? ATTACK_UPGRADED_FRAME
-      : ATTACK_FRAME
-    : isMoving || diving || rising
-      ? SWIM_FRAMES[Math.floor(now * 6) % SWIM_FRAMES.length]
-      : FLOAT_FRAME;
+  const frame = dead
+    ? DEAD_FRAME
+    : isShooting
+      ? upgradedWeapon
+        ? ATTACK_UPGRADED_FRAME
+        : ATTACK_FRAME
+      : isMoving || diving || rising
+        ? SWIM_FRAMES[Math.floor(now * 6) % SWIM_FRAMES.length]
+        : FLOAT_FRAME;
 
-  const rotation = diving
-    ? facing === 'left'
-      ? '-90deg'
-      : '90deg'
-    : rising
+  const rotation = dead
+    ? '0deg'
+    : diving
       ? facing === 'left'
-        ? '90deg'
-        : '-90deg'
-      : '0deg';
+        ? '-90deg'
+        : '90deg'
+      : rising
+        ? facing === 'left'
+          ? '90deg'
+          : '-90deg'
+        : '0deg';
 
   return (
     <Animated.View
@@ -158,6 +195,7 @@ export const MermaidCow: React.FC<MermaidCowProps> = ({
       style={[
         styles.container,
         style,
+        { width, height },
         {
           opacity,
           transform: [{ translateY: bob }],
@@ -169,8 +207,8 @@ export const MermaidCow: React.FC<MermaidCowProps> = ({
           position: 'absolute',
           left: 0,
           top: 0,
-          width: BOX_WIDTH,
-          height: BOX_HEIGHT,
+          width,
+          height,
           transform: [
             { rotate: rotation },
             { scaleX: facing === 'left' ? -1 : 1 },
@@ -179,13 +217,13 @@ export const MermaidCow: React.FC<MermaidCowProps> = ({
       >
         <Animated.Image
           source={frame.source}
-          style={frameStyle(frame)}
+          style={frameStyle(frame, width, height)}
           resizeMode="contain"
           fadeDuration={0}
           accessible
           accessibilityLabel="Vaquita sirena"
         />
-        {weapon && (
+        {weapon && !dead && (
           <Animated.Image
             source={weapon.source}
             style={[
