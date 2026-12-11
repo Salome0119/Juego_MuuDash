@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   Image,
@@ -284,7 +284,7 @@ const ENEMY_JUMP_INTERVAL_MAX = 1.6;
 const SLIME_WIDTH = 72;
 const SLIME_HEIGHT = 50;
 const SLIME_LIFETIME = 7;
-const SLIME_FPS = 7;
+const SLIME_FPS = 10;
 const ENEMY_PATROL_RANGE = 160;
 const ENEMY_ALERT_DISTANCE = 200;
 const ENEMY_ANGRY_ASPECT_RATIO = 500 / 500;
@@ -539,11 +539,42 @@ const IMG_LAKE_FRAMES = [
     surfaceY: 338,
   },
 ];
-const IMG_SLIMES = [
-  require('../../assets/trampas/baba1.png'),
-  require('../../assets/trampas/baba2.png'),
-  require('../../assets/trampas/baba3.png'),
-  require('../../assets/trampas/baba4.png'),
+interface SlimeFrame {
+  source: ImageSourcePropType;
+  canvasWidth: number;
+  canvasHeight: number;
+  /** Rectángulo útil (sin relleno transparente) dentro del PNG, en px. */
+  trim: { x: number; y: number; width: number; height: number };
+}
+
+// Los PNG de la baba tienen lienzos de distinto tamaño. Se guarda el recorte
+// real de cada uno para dibujarlos con el mismo ancho visible y apoyados en el
+// suelo; así la animación no "salta" de tamaño ni de posición.
+const SLIME_FRAMES: SlimeFrame[] = [
+  {
+    source: require('../../assets/trampas/baba1.png'),
+    canvasWidth: 344,
+    canvasHeight: 239,
+    trim: { x: 3, y: 22, width: 331, height: 210 },
+  },
+  {
+    source: require('../../assets/trampas/baba2.png'),
+    canvasWidth: 394,
+    canvasHeight: 271,
+    trim: { x: 34, y: 37, width: 321, height: 213 },
+  },
+  {
+    source: require('../../assets/trampas/baba3.png'),
+    canvasWidth: 343,
+    canvasHeight: 257,
+    trim: { x: 0, y: 10, width: 323, height: 235 },
+  },
+  {
+    source: require('../../assets/trampas/baba4.png'),
+    canvasWidth: 369,
+    canvasHeight: 308,
+    trim: { x: 16, y: 50, width: 316, height: 246 },
+  },
 ];
 
 const IMG_ESCALERAS = [
@@ -655,6 +686,9 @@ const IMG_BG_LEVEL_4 = require('../../assets/fondos/fondo_nivel4.jpg');
 const IMG_BG_LEVEL_4_DANGER = require('../../assets/fondos/fondo_Peligro4.0.jpg');
 const IMG_META = require('../../assets/otros/meta.png');
 const IMG_URCHIN_WARNING = require('../../assets/otros/peligro.png');
+const IMG_LETRERO_NIVEL2 = require('../../assets/otros/letrero_nivel2.png');
+const LETRERO_NIVEL2_WIDTH = 200;
+const LETRERO_NIVEL2_HEIGHT = (LETRERO_NIVEL2_WIDTH * 768) / 1376;
 const OCTO_SPRITES = [
   [
     require('../../assets/monstruos/pulpos1.png'),
@@ -926,53 +960,115 @@ const ARMED_COW_SPRITES: Record<'idle' | 'attack' | 'jump', ArmedCowSprite> = {
   },
 };
 
+/**
+ * Factor con el que la caja del sprite se dibuja sobre la caja de colisión.
+ * Debe coincidir con las props `width` que se pasan a <Cow>.
+ */
+const COW_RENDER_BOX_SCALE = 1.25;
+
+/** Lienzo común de todos los sprites de la vaquita (669×373). */
+const COW_SPRITE_CANVAS = { width: 669, height: 373 } as const;
+
+/** Recorte visible de los sprites clásicos (sin arma), en px del lienzo. */
+const COW_UNARMED_CONTENT: Record<
+  'idle' | 'walk' | 'jump' | 'attack' | 'death',
+  { x: number; y: number; width: number; height: number }
+> = {
+  idle: { x: 110, y: 0, width: 449, height: 373 },
+  walk: { x: 167, y: 0, width: 335, height: 373 },
+  jump: { x: 122, y: 0, width: 425, height: 373 },
+  attack: { x: 87, y: 1, width: 495, height: 372 },
+  death: { x: 153, y: 37, width: 354, height: 316 },
+};
+
 /** Ancho visible del arma respecto al ancho visible de la vaquita. */
 const WEAPON_VISUAL_WIDTH_RATIO = 0.55;
 /** Punto del arma (fracción de su dibujo) que queda dentro del puño. */
 const WEAPON_GRIP = { x: 0.16, y: 0.8 };
 
 /**
- * Superposición del arma: devuelve el recuadro (dentro de la caja del sprite
- * 2.0) donde debe dibujarse el PNG del arma para que el punto de agarre caiga
- * justo sobre el puño de la vaquita.
- *
- * `spriteScale` es la escala con la que el lienzo del sprite se dibuja dentro
- * de su caja; coincide con `armedScale * absorbScale` del render.
+ * Rectángulo que ocupa el lienzo del sprite dentro de su caja al dibujarlo con
+ * `resizeMode="contain"`. Replica la cuenta de <Image> de React Native para
+ * poder colocar el arma en las mismas coordenadas que la vaquita ya dibujada.
  */
-function computeArmedWeaponOverlay(
+function containCanvasLayout(
+  boxWidth: number,
+  boxHeight: number,
+  canvasWidth: number,
+  canvasHeight: number
+) {
+  const scale = Math.min(boxWidth / canvasWidth, boxHeight / canvasHeight);
+  return {
+    scale,
+    offsetX: (boxWidth - canvasWidth * scale) / 2,
+    offsetY: (boxHeight - canvasHeight * scale) / 2,
+  };
+}
+
+/**
+ * Recuadro del arma en coordenadas del lienzo del sprite (px del PNG), con el
+ * punto de agarre colocado exactamente sobre el puño.
+ */
+function computeWeaponCanvasOverlay(
   weapon: WeaponConfig,
-  sprite: ArmedCowSprite,
-  spriteScale: number
+  sprite: ArmedCowSprite
 ) {
   // El dibujo del arma ocupa esta fracción del ancho visible de la vaquita.
-  const trimWidthOnScreen =
-    sprite.content.width * spriteScale * WEAPON_VISUAL_WIDTH_RATIO;
-  const gunScale = trimWidthOnScreen / weapon.trim.width;
-
-  // Puño en coordenadas del lienzo ya escaladas.
-  const fistX = sprite.fist.x * spriteScale;
-  const fistY = sprite.fist.y * spriteScale;
-
-  // Punto de agarre del arma, también en coordenadas del lienzo.
-  const gripX = (weapon.trim.x + weapon.trim.width * WEAPON_GRIP.x) * gunScale;
-  const gripY = (weapon.trim.y + weapon.trim.height * WEAPON_GRIP.y) * gunScale;
+  const trimWidthOnCanvas = sprite.content.width * WEAPON_VISUAL_WIDTH_RATIO;
+  const gunScale = trimWidthOnCanvas / weapon.trim.width;
 
   return {
+    left:
+      sprite.fist.x -
+      (weapon.trim.x + weapon.trim.width * WEAPON_GRIP.x) * gunScale,
+    top:
+      sprite.fist.y -
+      (weapon.trim.y + weapon.trim.height * WEAPON_GRIP.y) * gunScale,
     width: weapon.canvasWidth * gunScale,
     height: weapon.canvasHeight * gunScale,
-    left: fistX - gripX,
-    top: fistY - gripY,
   };
 }
 
 /**
  * Boca del cañón del arma ya dibujada: extremo derecho del dibujo, a un tercio
- * de su altura. Coordenadas relativas a la esquina superior izquierda de la caja.
+ * de su altura. Coordenadas relativas a la esquina superior izquierda del arma.
  */
 function gunMuzzleOffset(weapon: WeaponConfig, w: number, h: number) {
   return {
     x: ((weapon.trim.x + weapon.trim.width) / weapon.canvasWidth) * w,
     y: ((weapon.trim.y + weapon.trim.height * 0.35) / weapon.canvasHeight) * h,
+  };
+}
+
+/**
+ * Superposición del arma dentro de la caja del sprite (coordenadas de la caja,
+ * descontando el relleno transparente del lienzo vía `contain`). Devuelve
+ * también la boca del cañón en esas mismas coordenadas.
+ */
+function computeArmedWeaponOverlay(
+  weapon: WeaponConfig,
+  sprite: ArmedCowSprite,
+  boxWidth: number,
+  boxHeight: number
+) {
+  const layout = containCanvasLayout(
+    boxWidth,
+    boxHeight,
+    sprite.canvasWidth,
+    sprite.canvasHeight
+  );
+  const canvas = computeWeaponCanvasOverlay(weapon, sprite);
+  const muzzle = gunMuzzleOffset(weapon, canvas.width, canvas.height);
+
+  return {
+    width: canvas.width * layout.scale,
+    height: canvas.height * layout.scale,
+    left: layout.offsetX + canvas.left * layout.scale,
+    top: layout.offsetY + canvas.top * layout.scale,
+    muzzleLocal: {
+      x: layout.offsetX + (canvas.left + muzzle.x) * layout.scale,
+      y: layout.offsetY + (canvas.top + muzzle.y) * layout.scale,
+    },
   };
 }
 
@@ -1472,6 +1568,23 @@ interface Obstacle {
   // Meta
   isGoal?: boolean;
 }
+
+// Orden de pintado: el agua queda al fondo, las criaturas (jefes incluidos) se
+// dibujan al final para que un tronco, banco o plataforma generado no las tape.
+const CREATURE_OBSTACLE_TYPES: ReadonlySet<ObstacleType> = new Set([
+  'enemy',
+  'chase_monster',
+  'sea_dragon',
+  'bat',
+  'piranha',
+]);
+
+const getObstacleLayer = (obstacle: Obstacle): number =>
+  obstacle.type === 'water'
+    ? 0
+    : CREATURE_OBSTACLE_TYPES.has(obstacle.type)
+      ? 2
+      : 1;
 
 interface Fireball {
   id: number;
@@ -2459,6 +2572,37 @@ const getCowGroundSupport = (
   return support;
 };
 
+// Solo los pisos de un solo sentido se pueden atravesar hacia abajo.
+// Rocas, troncos, bancos y demás obstáculos sólidos nunca.
+const DROP_THROUGH_TYPES: ObstacleType[] = ['upper_platform'];
+
+const getDropThroughSupport = (
+  x: number,
+  width: number,
+  bottom: number,
+  obstacles: Obstacle[]
+): Obstacle | null => {
+  let best: Obstacle | null = null;
+  let bestTop = -Infinity;
+
+  for (const obstacle of obstacles) {
+    if (
+      !DROP_THROUGH_TYPES.includes(obstacle.type) ||
+      isVanishedObstacle(obstacle) ||
+      !hasHorizontalOverlap(x, width, getObstacleCollisionRect(obstacle), 6)
+    ) {
+      continue;
+    }
+    const top = obstacle.bottom + obstacle.height;
+    if (top > bestTop && bottom >= top - 5 && bottom <= top + 5) {
+      bestTop = top;
+      best = obstacle;
+    }
+  }
+
+  return best;
+};
+
 const getBossCollisionBox = (obstacle: Obstacle): Rect => {
   if (obstacle.isBoss || obstacle.bossConfig) {
     // Ãrea de colisiÃ³n independiente y ligeramente mÃ¡s ajustada o insets para mejor jugabilidad
@@ -2692,10 +2836,21 @@ const SlimeObstacle = React.memo(function SlimeObstacle({
   now,
 }: ObstacleViewProps & { now: number }) {
   const age = Math.max(0, now - (obstacle.spawnedAt ?? now));
-  const frame = Math.floor(age * SLIME_FPS) % IMG_SLIMES.length;
   const remaining = SLIME_LIFETIME - age;
   const fade = remaining < 1 ? Math.max(0, remaining) : 1;
-  const wobble = Math.sin(age * 4 + obstacle.id) * 3;
+
+  // Posición continua dentro de la animación: permite fundir cada fotograma
+  // con el siguiente (crossfade) en lugar de cortar de golpe entre PNGs.
+  const frameCount = SLIME_FRAMES.length;
+  const cycle = (age * SLIME_FPS) % frameCount;
+  const baseFrame = Math.floor(cycle);
+  const nextFrame = (baseFrame + 1) % frameCount;
+  const blend = cycle - baseFrame;
+
+  // Balanceo suave sobre el suelo.
+  const wobble = Math.sin(age * 3.2 + obstacle.id) * 2.5;
+  // Ancho visible común para que todos los fotogramas ocupen lo mismo.
+  const targetWidth = obstacle.width * 0.96;
 
   return (
     <View
@@ -2710,13 +2865,35 @@ const SlimeObstacle = React.memo(function SlimeObstacle({
         zIndex: 3,
       }}
     >
-      <Image
-        source={IMG_SLIMES[frame]}
-        style={styles.obstacleImg}
-        resizeMode="contain"
-        fadeDuration={0}
-        accessible={false}
-      />
+      {SLIME_FRAMES.map((frame, index) => {
+        const opacity =
+          index === baseFrame ? 1 - blend : index === nextFrame ? blend : 0;
+        if (opacity <= 0.001) {
+          return null;
+        }
+        const scale = targetWidth / frame.trim.width;
+        return (
+          <Image
+            key={index}
+            source={frame.source}
+            style={{
+              position: 'absolute',
+              left:
+                (obstacle.width - frame.trim.width * scale) / 2 -
+                frame.trim.x * scale,
+              top:
+                obstacle.height -
+                (frame.trim.y + frame.trim.height) * scale,
+              width: frame.canvasWidth * scale,
+              height: frame.canvasHeight * scale,
+              opacity,
+            }}
+            resizeMode="contain"
+            fadeDuration={0}
+            accessible={false}
+          />
+        );
+      })}
     </View>
   );
 });
@@ -2747,7 +2924,17 @@ const EnemyObstacle = React.memo(function EnemyObstacle({
           ENEMY_ALERT_DISTANCE));
 
   return (
-    <View style={[styles.obstacle, { left, bottom: obstacle.bottom, width: obstacle.width, height: obstacle.height }]}>
+    <View
+      style={[
+        styles.obstacle,
+        {
+          left,
+          bottom: obstacle.bottom,
+          width: obstacle.width,
+          height: obstacle.height,
+        },
+      ]}
+    >
       {isBoss && (
         <View
           style={{
@@ -3887,6 +4074,7 @@ export default function GameScreen({
   const [shopSlide] = useState(() => new Animated.Value(0));
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [letreroOpen, setLetreroOpen] = useState(false);
   const pausedRef = useRef(false);
 
   useEffect(() => {
@@ -3975,6 +4163,20 @@ export default function GameScreen({
   const resumeFromSettings = useCallback(() => {
     pausedRef.current = false;
     setSettingsOpen(false);
+  }, []);
+
+  const openLetrero = useCallback(() => {
+    if (pausedRef.current || gameOverRef.current) {
+      return;
+    }
+    releaseGameplayInputs();
+    pausedRef.current = true;
+    setLetreroOpen(true);
+  }, [releaseGameplayInputs]);
+
+  const closeLetrero = useCallback(() => {
+    pausedRef.current = false;
+    setLetreroOpen(false);
   }, []);
 
   const openShop = useCallback(() => {
@@ -6947,16 +7149,16 @@ cameraXRef.current = Math.max(0, cowXRef.current - CAMERA_OFFSET_X);
       return;
     }
 
-    const supportBottom = Math.max(
-      getTerrainSupport(cowXRef.current, COW_WIDTH, terrainRef.current),
-      getSupportBottom(
+    // Solo se puede bajar atravesando un piso flotante de un solo sentido.
+    // Sobre una roca, tronco o banco (obstáculos sólidos) no se atraviesa.
+    if (
+      !getDropThroughSupport(
         cowXRef.current,
         COW_WIDTH,
         cowBottomRef.current,
         obstaclesRef.current
       )
-    );
-    if (supportBottom <= GROUND_HEIGHT + 1) {
+    ) {
       return;
     }
 
@@ -7005,26 +7207,36 @@ let muzzleX: number;
 
     if (armedSpr) {
       // Sin animación de absorción (portalAbsorbRef bloquea el disparo).
-      const spriteScale = COW_HEIGHT / armedSpr.content.height;
-      const overlay = computeArmedWeaponOverlay(weapon, armedSpr, spriteScale);
-      const muzzleOffset = gunMuzzleOffset(weapon, overlay.width, overlay.height);
-
-      // Boca del cañón dentro de la caja del sprite.
-      const localX = overlay.left + muzzleOffset.x;
-      const localYFromTop = overlay.top + muzzleOffset.y;
+      const absorbScale = cowEmpoweredRef.current ? COW_POWER_SCALE : 1;
+      const boxWidth = COW_WIDTH * absorbScale * COW_RENDER_BOX_SCALE;
+      const boxHeight = (boxWidth * armedSpr.canvasHeight) / armedSpr.canvasWidth;
+      const canvasScale = boxWidth / armedSpr.canvasWidth;
+      const overlay = computeArmedWeaponOverlay(
+        weapon,
+        armedSpr,
+        boxWidth,
+        boxHeight
+      );
 
       // Origen de la caja del sprite respecto a la caja de colisión.
-      const contentWidth = armedSpr.content.width * spriteScale;
-      const contentLeft = armedSpr.content.x * spriteScale;
-      const boxLeftOffset = (COW_WIDTH - contentWidth) / 2 - contentLeft;
-      const boxWidth = armedSpr.canvasWidth * spriteScale;
-      const boxHeight = armedSpr.canvasHeight * spriteScale;
+      const contentWidth = armedSpr.content.width * canvasScale;
+      const contentLeft = armedSpr.content.x * canvasScale;
+      const contentBottomGap =
+        (armedSpr.canvasHeight -
+          armedSpr.content.y -
+          armedSpr.content.height) *
+        canvasScale;
+      const cowRestLeft =
+        cowScreenX + (COW_WIDTH - contentWidth) / 2 - contentLeft;
+      const cowRestBottom = cowBottomVal - contentBottomGap;
+
+      // Boca del cañón dentro de la caja del sprite.
+      const localX = overlay.muzzleLocal.x;
+      const localYFromTop = overlay.muzzleLocal.y;
 
       muzzleX =
-        cowScreenX +
-        boxLeftOffset +
-        (facing === 'right' ? localX : boxWidth - localX);
-      muzzleY = cowBottomVal + boxHeight - localYFromTop;
+        cowRestLeft + (facing === 'right' ? localX : boxWidth - localX);
+      muzzleY = cowRestBottom + boxHeight - localYFromTop;
     } else {
       muzzleX = cowScreenX + (facing === 'right' ? COW_WIDTH + 8 : -24);
       muzzleY = cowBottomVal + COW_HEIGHT * 0.45;
@@ -7608,7 +7820,7 @@ let muzzleX: number;
         obs.x + obs.width > view.cameraX &&
         obs.x < view.cameraX + screenWidth
     )
-    .sort((a, b) => (a.type === 'water' ? 0 : 1) - (b.type === 'water' ? 0 : 1));
+    .sort((a, b) => getObstacleLayer(a) - getObstacleLayer(b));
   const visibleBullets = bullets.filter(
     (b) => b.x + 5 > view.cameraX && b.x - 5 < view.cameraX + screenWidth
   );
@@ -7713,25 +7925,40 @@ let muzzleX: number;
     ? portalAbsorb.portalX - view.cameraX + portalAbsorb.portalWidth / 2
     : 0;
 
-  // Los sprites "2.0" traen relleno transparente alrededor del dibujo: se escala
-  // el PNG para que el dibujo ocupe el alto de la vaquita base y se desplaza la
-  // caja para que el dibujo quede centrado sobre la caja de colisión.
-  const armedScale = armedSprite ? COW_HEIGHT / armedSprite.content.height : 1;
+  // Recorte visible del sprite que se está dibujando (con o sin arma). Se usa
+  // para centrar la vaquita sobre su caja de colisión y apoyar sus patas en el
+  // suelo, sin las franjas transparentes del lienzo.
+  const cowContent = cowDead
+    ? COW_UNARMED_CONTENT.death
+    : armedSprite
+      ? armedSprite.content
+      : isShooting
+        ? COW_UNARMED_CONTENT.attack
+        : !view.isGrounded
+          ? COW_UNARMED_CONTENT.jump
+          : view.isMoving && walkFrame === 1
+            ? COW_UNARMED_CONTENT.walk
+            : COW_UNARMED_CONTENT.idle;
+  const cowCanvasWidth = armedSprite
+    ? armedSprite.canvasWidth
+    : COW_SPRITE_CANVAS.width;
+  const cowCanvasHeight = armedSprite
+    ? armedSprite.canvasHeight
+    : COW_SPRITE_CANVAS.height;
+
   const absorbScale = (1 - absorbEase * 0.92) * (cowEmpowered ? COW_POWER_SCALE : 1);
-  const spriteScale = armedScale * absorbScale;
   const cowRenderWidth = COW_WIDTH * absorbScale;
   const cowRenderHeight = COW_HEIGHT * absorbScale;
-  const cowContentWidth =
-    (armedSprite ? armedSprite.content.width * armedScale : COW_WIDTH) * absorbScale;
-  const cowContentLeft =
-    (armedSprite ? armedSprite.content.x * armedScale : 0) * absorbScale;
+  const deadBoxScale = cowDead ? COW_UNARMED_CONTENT.idle.height / COW_UNARMED_CONTENT.death.height : 1;
+  const cowBoxWidth = cowRenderWidth * COW_RENDER_BOX_SCALE * deadBoxScale;
+  // La caja mantiene la proporción del lienzo para que `contain` no deje bandas
+  // transparentes: así el dibujo toca el borde inferior (el suelo) de verdad.
+  const cowBoxHeight = (cowBoxWidth * cowCanvasHeight) / cowCanvasWidth;
+  const cowCanvasScale = cowBoxWidth / cowCanvasWidth;
+  const cowContentWidth = cowContent.width * cowCanvasScale;
+  const cowContentLeft = cowContent.x * cowCanvasScale;
   const cowContentBottomGap =
-    (armedSprite
-      ? (armedSprite.canvasHeight -
-          armedSprite.content.y -
-          armedSprite.content.height) *
-        armedScale
-      : 0) * absorbScale;
+    (cowCanvasHeight - cowContent.y - cowContent.height) * cowCanvasScale;
 
   const cowRestLeft =
     view.cowScreenX + (COW_WIDTH - cowContentWidth) / 2 - cowContentLeft;
@@ -7758,16 +7985,21 @@ let muzzleX: number;
       return null;
     }
     const weapon = WEAPONS[currentWeapon];
-    const overlay = computeArmedWeaponOverlay(weapon, armedSprite, spriteScale);
+    const overlay = computeArmedWeaponOverlay(
+      weapon,
+      armedSprite,
+      cowBoxWidth,
+      cowBoxHeight
+    );
 
     return {
       source: weapon.sprite,
-      ...overlay,
+      width: overlay.width,
+      height: overlay.height,
+      left: overlay.left,
+      top: overlay.top,
       // Boca del cañón dentro de la caja del sprite (para el fogonazo).
-      muzzleLocal: {
-        x: overlay.left + gunMuzzleOffset(weapon, overlay.width, overlay.height).x,
-        y: overlay.top + gunMuzzleOffset(weapon, overlay.width, overlay.height).y,
-      },
+      muzzleLocal: overlay.muzzleLocal,
     };
   })();
 
@@ -7802,6 +8034,9 @@ let muzzleX: number;
   const muzzleLocalYFromTop = cowWeapon
     ? cowWeapon.muzzleLocal.y
     : COW_HEIGHT * 0.72;
+  // El fogonazo vive en la misma caja que el sprite (también sin arma).
+  const muzzleBoxWidth = cowBoxWidth;
+  const muzzleBoxHeight = cowBoxHeight;
 
   const handleDebugSelectLevel = useCallback(
     (level: number) => {
@@ -7852,6 +8087,7 @@ let muzzleX: number;
   );
 
   const shopPanelWidth = Math.min(320, screenWidth * 0.86);
+  const letreroModalWidth = Math.min(screenWidth * 0.9, screenHeight * 1.55);
   const isInvulnerable = view.now * 1000 < invulnerableUntil;
   const cowBlinkOpacity =
     isInvulnerable && Math.floor(view.now * 10) % 2 === 0 ? 0.45 : 1;
@@ -8449,10 +8685,10 @@ let muzzleX: number;
               left: Number(
                 facing === 'right'
                   ? cowRenderLeft + muzzleLocalX
-                  : cowRenderLeft + cowRenderWidth - muzzleLocalX
+                  : cowRenderLeft + muzzleBoxWidth - muzzleLocalX
               ),
               bottom: Number(
-                cowRenderBottom + cowRenderHeight - muzzleLocalYFromTop
+                cowRenderBottom + muzzleBoxHeight - muzzleLocalYFromTop
               ),
             },
           ]}
@@ -8517,6 +8753,31 @@ let muzzleX: number;
           />
         ))}
 
+      {/* Aviso fijo junto a las últimas púas del nivel 2. */}
+      {currentLevel === 2 && (
+        <Pressable
+          onPress={openLetrero}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Ver cartel: ya no hay paso"
+          style={{
+            position: 'absolute',
+            left: Number(LAST_CHASE_PLATFORM_X - 30 - view.cameraX),
+            bottom: GROUND_HEIGHT,
+            width: LETRERO_NIVEL2_WIDTH,
+            height: LETRERO_NIVEL2_HEIGHT,
+          }}
+        >
+          <Image
+            source={IMG_LETRERO_NIVEL2}
+            style={{ width: '100%', height: '100%' }}
+            resizeMode="contain"
+            fadeDuration={0}
+            accessible={false}
+          />
+        </Pressable>
+      )}
+
       {currentLevel === 4 && bossDefeated && level5Portal && (
         <PortalTrampaSprite
           left={Number(level5Portal.x - view.cameraX)}
@@ -8560,20 +8821,23 @@ let muzzleX: number;
           diving={divingVisual}
           rising={risingVisual}
           now={view.now}
+          dead={cowDead}
           style={[
             styles.cow,
             {
               left: Number(cowRenderLeft + (cowRenderWidth - COW_WIDTH) / 2),
               bottom: Number(cowRenderBottom + (cowRenderHeight - COW_HEIGHT) / 2),
-              opacity: (1 - absorbEase) * cowBlinkOpacity,
+              opacity: cowDead ? 1 : (1 - absorbEase) * cowBlinkOpacity,
             },
           ]}
+          width={COW_WIDTH}
+          height={COW_HEIGHT}
         />
       ) : (
         <Cow
           facing={facing}
-          width={cowRenderWidth * 1.25}
-          height={cowRenderHeight * 1.25}
+          width={cowBoxWidth}
+          height={cowBoxHeight}
           isMoving={view.isMoving}
           isJumping={!view.isGrounded}
           spriteSource={cowSprite}
@@ -8809,6 +9073,34 @@ let muzzleX: number;
           </ScrollView>
         </Animated.View>
       </View>
+
+      {letreroOpen && (
+        <View style={styles.letreroOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeLetrero} />
+          <Image
+            source={IMG_LETRERO_NIVEL2}
+            style={{
+              width: letreroModalWidth,
+              height: (letreroModalWidth * 768) / 1376,
+            }}
+            resizeMode="contain"
+            fadeDuration={0}
+            accessible={false}
+          />
+          <Pressable
+            onPress={closeLetrero}
+            style={({ pressed }) => [
+              styles.letreroClose,
+              { top: insets.top + 12, right: 16 },
+              pressed && styles.letreroClosePressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar cartel"
+          >
+            <Text style={styles.letreroCloseText}>✕</Text>
+          </Pressable>
+        </View>
+      )}
 
       <SettingsMenu
         visible={settingsOpen}
@@ -9690,6 +9982,39 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '800',
+  },
+  letreroOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.68)',
+    zIndex: 300,
+    elevation: 30,
+  },
+  letreroClose: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.75)',
+  },
+  letreroClosePressed: {
+    opacity: 0.7,
+    transform: [{ scale: 0.94 }],
+  },
+  letreroCloseText: {
+    color: '#ffffff',
+    fontSize: 24,
+    fontWeight: '900',
+    lineHeight: 26,
   },
   shopHint: {
     color: 'rgba(255, 255, 255, 0.7)',
