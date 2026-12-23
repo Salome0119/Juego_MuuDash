@@ -12,6 +12,17 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Reanimated from 'react-native-reanimated';
+import { useIceSpikeRain } from '../hooks/useIceSpikeRain';
+import {
+  getWolfHitbox,
+  useLevel5Wolves,
+  WolfActor,
+  WOLF_COIN_REWARD,
+  WOLF_REWARD_COINS,
+  WOLF_SCORE_REWARD,
+} from '../hooks/useLevel5Wolves';
+import { WolfEnemy } from '../components/organisms/WolfEnemy';
 import {
   BIRD_HITBOX_HEIGHT,
   BIRD_HITBOX_WIDTH,
@@ -176,6 +187,7 @@ const CHASE_ARENA_PLATFORM_WIDTH = 150;
 const LAST_CHASE_PLATFORM_X = CHASE_SECTION_START + 2020;
 
 const MOVE_SPEED = 265;
+const ICE_FRICTION = 120;
 const AIR_MOVE_SPEED = 305;
 const GRAVITY = 1900;
 const JUMP_SPEED = 720;
@@ -405,6 +417,9 @@ const LEVEL4_PORTAL_GAP = 340;
 const LEVEL4_PORTAL_SPREAD = 40;
 const LEVEL4_PORTAL_SIZE = 220;
 const LEVEL4_WIDTH = LEVEL4_PORTAL_START_X + LEVEL4_PORTAL_GAP * 3 + 900;
+const LEVEL5_WIDTH = 3200;
+const LEVEL5_GOAL_X = LEVEL5_WIDTH - 280;
+
 const GARGOYLE_HITBOX_WIDTH = 240;
 const GARGOYLE_HITBOX_HEIGHT = 185;
 const GARGOYLE_MAX_HP = 45;
@@ -511,6 +526,30 @@ const HOLE_TRAP_HEIGHT = GROUND_HEIGHT;
 const HOLE_OPEN_DURATION = 0.28;
 const HOLE_DEATH_BOTTOM = GROUND_HEIGHT - 70;
 const HOLE_DEATH_DELAY_SECONDS = 0.5;
+const IMG_ICE_LAKE_FRAMES = [
+  require('../../assets/trampas/trampa_lago1.webp'),
+  require('../../assets/trampas/trampa_lago2.webp'),
+  require('../../assets/trampas/trampa_lago3.webp'),
+  require('../../assets/trampas/trampa_lago4.webp'),
+];
+const ICE_LAKE_CANVAS_WIDTH = 1600;
+const ICE_LAKE_CANVAS_HEIGHT = 297;
+const ICE_LAKE_WIDTH = 760;
+const ICE_LAKE_HEIGHT =
+  (ICE_LAKE_WIDTH * ICE_LAKE_CANVAS_HEIGHT) / ICE_LAKE_CANVAS_WIDTH;
+const ICE_LAKE_CONTENT_LEFT = 28;
+const ICE_LAKE_SURFACE_Y = 96;
+const ICE_LAKE_RAISE = 14;
+const ICE_LAKE_SURFACE = GROUND_HEIGHT + ICE_LAKE_RAISE;
+const ICE_LAKE_STEP_TOLERANCE = ICE_LAKE_RAISE + 6;
+const ICE_LAKE_BOTTOM_OFFSET =
+  ICE_LAKE_SURFACE -
+  (ICE_LAKE_CANVAS_HEIGHT - ICE_LAKE_SURFACE_Y) *
+    (ICE_LAKE_WIDTH / ICE_LAKE_CANVAS_WIDTH);
+const ICE_LAKE_X = 150;
+const ICE_LAKE_SPEED_FACTOR = 0.35;
+const ICE_LAKE_STAGE_1_SECONDS = 2;
+const ICE_LAKE_STAGE_2_SECONDS = 3;
 const IMG_SPIKES = require('../../assets/obstaculos/obstacle-spikes.png');
 const IMG_BENCH = require('../../assets/obstaculos/obstacle-bench.png');
 const IMG_STONE_TRAP = require('../../assets/obstaculos/obstacle-stone_trampa.png');
@@ -684,6 +723,7 @@ const IMG_BG_LEVEL_2 = require('../../assets/fondos/fondo_nivel2.jpg');
 const IMG_BG_LEVEL_3 = require('../../assets/fondos/fondo_nivel3.jpg');
 const IMG_BG_LEVEL_4 = require('../../assets/fondos/fondo_nivel4.jpg');
 const IMG_BG_LEVEL_4_DANGER = require('../../assets/fondos/fondo_Peligro4.0.jpg');
+const IMG_BG_LEVEL_5 = require('../../assets/fondos/fondo_nivel5.webp');
 const IMG_META = require('../../assets/otros/meta.png');
 const IMG_URCHIN_WARNING = require('../../assets/otros/peligro.png');
 const IMG_LETRERO_NIVEL2 = require('../../assets/otros/letrero_nivel2.png');
@@ -911,6 +951,18 @@ const IMG_COW_ATTACK = require('../../assets/vaquita/ataque.png');
 const IMG_COW_JUMP = require('../../assets/vaquita/salto.png');
 const IMG_COW_WALK_2 = require('../../assets/vaquita/caminar2.png');
 const IMG_COW_DEATH = require('../../assets/vaquita/muerte.png');
+const IMG_ICE_SPIKE_WARNING = require('../../assets/otros/peligro.png');
+const IMG_ICE_SPIKE_FRAMES = [
+  require('../../assets/trampas/puas_hielo1.webp'),
+  require('../../assets/trampas/puas_hielo2.webp'),
+  require('../../assets/trampas/puas_hielo3.webp'),
+];
+const IMG_ICE_SPIKE_CANVAS_WIDTH = 1344;
+const IMG_ICE_SPIKE_CANVAS_HEIGHT = 756;
+const ICE_SPIKE_OVERLAY_WIDTH_RATIO = 0.55;
+const IMG_COW_SLIP = require('../../assets/vaquita/deslizandose.webp');
+const COW_SLIP_CANVAS = { width: 512, height: 426 } as const;
+const COW_SLIP_CONTENT = { x: 25, y: 29, width: 466, height: 381 };
 
 // Sprites de la vaquita CON ARMA (2.0)
 const IMG_COW_IDLE_WEAPON = require('../../assets/vaquita/caminando2.0.png');
@@ -1432,6 +1484,27 @@ obstacles: [
     procedural: false,
     obstacles: [],
   },
+  {
+    id: 5,
+    name: 'Nivel 5',
+    width: LEVEL5_WIDTH,
+    procedural: false,
+    obstacles: [
+      {
+        type: 'ice_lake',
+        x: ICE_LAKE_X,
+        bottom: ICE_LAKE_BOTTOM_OFFSET,
+        width: ICE_LAKE_WIDTH,
+        height: ICE_LAKE_HEIGHT,
+      },
+    ],
+    goal: {
+      x: LEVEL5_GOAL_X,
+      bottom: GROUND_HEIGHT,
+      width: 60,
+      height: 100,
+    },
+  },
 ];
 
 const getLevelConfig = (levelId: number): LevelConfig =>
@@ -1467,6 +1540,7 @@ type ObstacleType =
   | 'spines_barrier'
   | 'boss_gate'
   | 'sea_dragon'
+  | 'ice_lake'
   | 'portal'
   | 'goal';
 
@@ -1531,6 +1605,8 @@ interface Obstacle {
   // Agujero en el suelo entre la piedra y el tronco
   holeOpen?: boolean;
   holeOpenedAt?: number;
+  iceStage?: number;
+  iceStageUntil?: number;
   // Trampa de lodo
   mudTriggered?: boolean;
   // Ruta alta y murciélagos
@@ -1687,6 +1763,7 @@ interface ViewState {
   now: number;
   isMoving: boolean;
   isGrounded: boolean;
+  isSlipping: boolean;
 }
 
 interface InputState {
@@ -2150,6 +2227,20 @@ const createInitialObstacles = (levelId: number): Obstacle[] => {
         });
         break;
       }
+      case 'ice_lake': {
+        obstacles.push({
+          id: id++,
+          type: 'ice_lake',
+          x: spec.x,
+          bottom: spec.bottom ?? ICE_LAKE_BOTTOM_OFFSET,
+          width: spec.width,
+          height: spec.height,
+          scored: false,
+          iceStage: 0,
+          iceStageUntil: 0,
+        });
+        break;
+      }
       case 'goal': {
         obstacles.push({
           id: id++,
@@ -2358,14 +2449,39 @@ const isVanishedObstacle = (obstacle: Obstacle): boolean =>
   obstacle.vanished === true ||
   (obstacle.type === 'boss_gate' && obstacle.active !== true);
 
-const isOverOpenHole = (x: number, obstacles: Obstacle[]): boolean =>
+const isOverOpenHole = (x: number, obstacles: Obstacle[]): boolean => {
+  const cowCenterX = x + COW_WIDTH / 2;
+  return obstacles.some((obstacle) => {
+    if (obstacle.type === 'hole_trap' && obstacle.holeOpen === true) {
+      return x + COW_WIDTH > obstacle.x && x < obstacle.x + obstacle.width;
+    }
+    if (obstacle.type === 'ice_lake' && (obstacle.iceStage ?? 0) >= 3) {
+      return cowCenterX >= obstacle.x && cowCenterX <= obstacle.x + obstacle.width;
+    }
+    return false;
+  });
+};
+
+const isOverIceLake = (x: number, obstacles: Obstacle[]): boolean =>
   obstacles.some(
     (obstacle) =>
-      obstacle.type === 'hole_trap' &&
-      obstacle.holeOpen === true &&
+      obstacle.type === 'ice_lake' &&
       x + COW_WIDTH > obstacle.x &&
       x < obstacle.x + obstacle.width
   );
+
+const getLevel5GroundSurface = (x: number, obstacles: Obstacle[]): number => {
+  const cowCenterX = x + COW_WIDTH / 2;
+  return obstacles.some(
+    (obstacle) =>
+      obstacle.type === 'ice_lake' &&
+      (obstacle.iceStage ?? 0) < 3 &&
+      cowCenterX >= obstacle.x &&
+      cowCenterX <= obstacle.x + obstacle.width
+  )
+    ? ICE_LAKE_SURFACE
+    : GROUND_HEIGHT;
+};
 
 interface HorizontalResolution {
   x: number;
@@ -3365,6 +3481,35 @@ const WaterZone = React.memo(function WaterZone({
   );
 });
 
+const IceLakeTrap = React.memo(function IceLakeTrap({
+  obstacle,
+  left,
+}: PlatformViewProps) {
+  const stage = Math.min(
+    IMG_ICE_LAKE_FRAMES.length - 1,
+    Math.max(0, obstacle.iceStage ?? 0)
+  );
+
+  return (
+    <Image
+      source={IMG_ICE_LAKE_FRAMES[stage]}
+      style={{
+        position: 'absolute',
+        left:
+          Number(left) -
+          ICE_LAKE_CONTENT_LEFT *
+            (ICE_LAKE_WIDTH / ICE_LAKE_CANVAS_WIDTH),
+        bottom: ICE_LAKE_BOTTOM_OFFSET,
+        width: ICE_LAKE_WIDTH,
+        height: ICE_LAKE_HEIGHT,
+        zIndex: 2,
+      }}
+      resizeMode="contain"
+      fadeDuration={0}
+    />
+  );
+});
+
 const Piranha = React.memo(function Piranha({
   obstacle,
   left,
@@ -3580,19 +3725,74 @@ const GROUND_TUFTS = Array.from({ length: 22 }, (_, index) => {
 const GroundSurface = React.memo(function GroundSurface({
   isNight,
   isUnderwater,
+  isFinal,
 }: {
   isNight: boolean;
   isUnderwater: boolean;
+  isFinal?: boolean;
 }) {
-  const stoneColor = isUnderwater ? '#17495c' : isNight ? '#3c3543' : '#8d765c';
-  const stoneBorderColor = isUnderwater ? '#0c2f3f' : isNight ? '#241f29' : '#5f4c39';
-  const stoneTopColor = isUnderwater ? '#2b7085' : isNight ? '#4d4554' : '#a8927a';
-  const speckLightColor = isUnderwater ? '#4aa2b8' : isNight ? '#4d4554' : '#a8927a';
-  const speckDarkColor = isUnderwater ? '#0b2a38' : isNight ? '#241f29' : '#5f4c39';
-  const grassColor = isUnderwater ? '#1d6f80' : isNight ? '#3a3444' : '#74c947';
-  const edgeShadeColor = isUnderwater ? '#0d3d50' : isNight ? '#221d28' : '#4a8c2a';
-  const tuftColor = isUnderwater ? '#38a6bb' : isNight ? '#4d4554' : '#74c947';
-  const crackColor = isUnderwater ? '#0b2a38' : '#241f29';
+  const stoneColor = isFinal
+    ? 'rgba(210, 235, 245, 0.9)'
+    : isUnderwater
+      ? '#17495c'
+      : isNight
+        ? '#3c3543'
+        : '#8d765c';
+  const stoneBorderColor = isFinal
+    ? 'rgba(120, 165, 190, 0.95)'
+    : isUnderwater
+      ? '#0c2f3f'
+      : isNight
+        ? '#241f29'
+        : '#5f4c39';
+  const stoneTopColor = isFinal
+    ? 'rgba(245, 252, 255, 0.95)'
+    : isUnderwater
+      ? '#2b7085'
+      : isNight
+        ? '#4d4554'
+        : '#a8927a';
+  const speckLightColor = isFinal
+    ? 'rgba(255, 255, 255, 0.85)'
+    : isUnderwater
+      ? '#4aa2b8'
+      : isNight
+        ? '#4d4554'
+        : '#a8927a';
+  const speckDarkColor = isFinal
+    ? 'rgba(120, 170, 195, 0.5)'
+    : isUnderwater
+      ? '#0b2a38'
+      : isNight
+        ? '#241f29'
+        : '#5f4c39';
+  const grassColor = isFinal
+    ? 'rgba(235, 248, 255, 0.9)'
+    : isUnderwater
+      ? '#1d6f80'
+      : isNight
+        ? '#3a3444'
+        : '#74c947';
+  const edgeShadeColor = isFinal
+    ? 'rgba(130, 180, 205, 0.95)'
+    : isUnderwater
+      ? '#0d3d50'
+      : isNight
+        ? '#221d28'
+        : '#4a8c2a';
+  const tuftColor = isFinal
+    ? 'rgba(180, 230, 245, 0.8)'
+    : isUnderwater
+      ? '#38a6bb'
+      : isNight
+        ? '#4d4554'
+        : '#74c947';
+  const crackColor = isFinal
+    ? 'rgba(110, 160, 190, 0.55)'
+    : isUnderwater
+      ? '#0b2a38'
+      : '#241f29';
+  const hasDarkPalette = isNight || isUnderwater || isFinal;
 
   return (
     <>
@@ -3624,13 +3824,13 @@ const GroundSurface = React.memo(function GroundSurface({
                         width: 3 + (seed % 4),
                         height: 2 + (seed % 2),
                         backgroundColor: isLight ? speckLightColor : speckDarkColor,
-                        opacity: isNight || isUnderwater ? 0.5 : 0.42,
+                        opacity: hasDarkPalette ? 0.5 : 0.42,
                       },
                     ]}
                   />
                 );
               })}
-              {(isNight || isUnderwater) &&
+              {hasDarkPalette &&
                 [0, 1].map((crackIndex) => {
                   const seed = tileIndex * 19 + crackIndex * 37;
                   return (
@@ -3657,7 +3857,7 @@ const GroundSurface = React.memo(function GroundSurface({
                   styles.groundBevelTop,
                   {
                     backgroundColor: stoneTopColor,
-                    opacity: isNight || isUnderwater ? 0.35 : 0.45,
+                    opacity: hasDarkPalette ? 0.35 : 0.45,
                   },
                 ]}
               />
@@ -3666,7 +3866,7 @@ const GroundSurface = React.memo(function GroundSurface({
                   styles.groundBevel,
                   {
                     backgroundColor: stoneBorderColor,
-                    opacity: isNight || isUnderwater ? 0.6 : 0.45,
+                    opacity: hasDarkPalette ? 0.6 : 0.45,
                   },
                 ]}
               />
@@ -3703,7 +3903,7 @@ const GroundSurface = React.memo(function GroundSurface({
             styles.groundEdgeShade,
             {
               backgroundColor: edgeShadeColor,
-              opacity: isNight || isUnderwater ? 0.6 : 0.5,
+              opacity: hasDarkPalette ? 0.6 : 0.5,
             },
           ]}
         />
@@ -3723,11 +3923,12 @@ const GroundSurface = React.memo(function GroundSurface({
           />
         ))}
       </View>
-      {(isNight || isUnderwater) && (
+      {hasDarkPalette && (
         <View
           style={[
             styles.groundFog,
             isUnderwater && { backgroundColor: 'rgba(120, 220, 240, 0.10)' },
+            isFinal && { backgroundColor: 'rgba(200, 235, 250, 0.12)' },
           ]}
         />
       )}
@@ -3750,9 +3951,11 @@ export default function GameScreen({
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const initialCowBottom =
-    initialLevel >= 3 ? UNDERWATER_START_BOTTOM : GROUND_HEIGHT;
+    initialLevel === 3 || initialLevel === 4
+      ? UNDERWATER_START_BOTTOM
+      : GROUND_HEIGHT;
   const initialPowerOrb =
-    initialLevel >= 3
+    initialLevel === 3 || initialLevel === 4
       ? { x: LEVEL3_POWER_ORB_X, bottom: LEVEL3_POWER_ORB_BOTTOM }
       : null;
 
@@ -3788,7 +3991,8 @@ export default function GameScreen({
     cameraX: 0,
     now: 0,
     isMoving: false,
-    isGrounded: initialLevel < 3,
+    isGrounded: initialLevel < 3 || initialLevel === 5,
+    isSlipping: false,
   });
   const [facing, setFacing] = useState<Facing>('right');
   const [score, setScore] = useState(0);
@@ -3820,7 +4024,7 @@ export default function GameScreen({
   const cameraXRef = useRef(0);
   const velocityXRef = useRef(0);
   const velocityYRef = useRef(0);
-  const isGroundedRef = useRef(initialLevel < 3);
+  const isGroundedRef = useRef(initialLevel < 3 || initialLevel === 5);
   const platformExitRef = useRef<{ top: number; until: number } | null>(null);
   const holeDeathPendingAtRef = useRef<number | null>(null);
   const jumpCountRef = useRef(0);
@@ -4076,6 +4280,31 @@ export default function GameScreen({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [letreroOpen, setLetreroOpen] = useState(false);
   const pausedRef = useRef(false);
+  const [iceSpikeResetKey, setIceSpikeResetKey] = useState(0);
+  const iceSpikeHitRef = useRef(false);
+  const handleIceSpikeFallStart = useCallback(() => {
+    iceSpikeHitRef.current = false;
+  }, []);
+  const iceSpikeRain = useIceSpikeRain({
+    active: currentLevel === 5 && !gameOver && !levelCompleted,
+    paused: settingsOpen || letreroOpen || shopOpen,
+    sessionKey: currentLevel,
+    resetKey: iceSpikeResetKey,
+    onFallStart: handleIceSpikeFallStart,
+  });
+  const {
+    wolves: level5Wolves,
+    wolvesRef: level5WolvesRef,
+    updateWolves: updateLevel5Wolves,
+    damageWolf: damageLevel5Wolf,
+    resetWolves: resetLevel5Wolves,
+  } = useLevel5Wolves({
+    active: currentLevel === 5 && !gameOver && !levelCompleted,
+    paused: settingsOpen || letreroOpen || shopOpen,
+    sessionKey: currentLevel,
+    resetKey: iceSpikeResetKey,
+    groundHeight: GROUND_HEIGHT,
+  });
 
   useEffect(() => {
     if (!onEconomyChange) {
@@ -4109,7 +4338,7 @@ export default function GameScreen({
     const maxHp =
       currentLevel === 4
         ? GARGOYLE_MAX_HP
-        : currentLevel >= 3
+        : currentLevel === 3
           ? DRAGON_HEALTH
           : BOSS_MAX_HP;
     Animated.timing(bossHpAnim, {
@@ -4261,8 +4490,18 @@ export default function GameScreen({
         cowBottom: cowBottomRef.current,
         cameraX: cameraXRef.current,
         now: performance.now() / 1000,
-        isMoving: isMovingRightRef.current || isMovingLeftRef.current,
+        isMoving:
+          isMovingRightRef.current ||
+          isMovingLeftRef.current ||
+          (levelRef.current === 5 && Math.abs(velocityXRef.current) > 1),
         isGrounded: isGroundedRef.current,
+        isSlipping:
+          levelRef.current === 5 &&
+          isGroundedRef.current &&
+          !isMovingRightRef.current &&
+          !isMovingLeftRef.current &&
+          !inputRef.current.fire &&
+          Math.abs(velocityXRef.current) > 1,
       });
     };
 
@@ -4362,7 +4601,7 @@ export default function GameScreen({
       }
       const rising =
         !stunned &&
-        levelRef.current >= 3 &&
+        (levelRef.current === 3 || levelRef.current === 4) &&
         upHeldRef.current &&
         !downHeldRef.current;
       if (rising !== risingVisualRef.current) {
@@ -4380,15 +4619,41 @@ export default function GameScreen({
         velocityYRef.current = 0;
       }
 
+      const onIceLake =
+        levelRef.current === 5 &&
+        isGroundedRef.current &&
+        isOverIceLake(cowXRef.current, obstaclesRef.current);
+
       // Persistent directional state: the jump must never cancel horizontal
-      // velocity while a direction button is still held. When no direction
-      // is active, force a full stop so the cow never keeps walking alone.
+      // velocity while a direction button is still held. On the level 5 ice,
+      // releasing a direction keeps the cow gliding until friction stops her.
       if (isMovingRightRef.current) {
-        const baseSpeed = !isGroundedRef.current ? AIR_MOVE_SPEED : MOVE_SPEED;
+        const baseSpeed = onIceLake
+          ? MOVE_SPEED * ICE_LAKE_SPEED_FACTOR
+          : !isGroundedRef.current
+            ? AIR_MOVE_SPEED
+            : MOVE_SPEED;
         velocityXRef.current = baseSpeed;
       } else if (isMovingLeftRef.current) {
-        const baseSpeed = !isGroundedRef.current ? AIR_MOVE_SPEED : MOVE_SPEED;
+        const baseSpeed = onIceLake
+          ? MOVE_SPEED * ICE_LAKE_SPEED_FACTOR
+          : !isGroundedRef.current
+            ? AIR_MOVE_SPEED
+            : MOVE_SPEED;
         velocityXRef.current = -baseSpeed;
+      } else if (
+        levelRef.current === 5 &&
+        isGroundedRef.current &&
+        !onIceLake &&
+        !stunned &&
+        mudSinkRef.current === null
+      ) {
+        const direction = Math.sign(velocityXRef.current);
+        const nextSpeed = Math.max(
+          0,
+          Math.abs(velocityXRef.current) - ICE_FRICTION * delta
+        );
+        velocityXRef.current = direction * nextSpeed;
       } else {
         velocityXRef.current = 0;
       }
@@ -4412,7 +4677,24 @@ export default function GameScreen({
         cowXRef.current = Math.max(0, resolved.x);
       }
 
-      const isUnderwater = levelRef.current >= 3;
+      if (
+        levelRef.current === 5 &&
+        isGroundedRef.current &&
+        !isOverOpenHole(cowXRef.current, obstaclesRef.current)
+      ) {
+        const surface = getLevel5GroundSurface(
+          cowXRef.current,
+          obstaclesRef.current
+        );
+        if (
+          Math.abs(surface - cowBottomRef.current) <=
+          ICE_LAKE_STEP_TOLERANCE
+        ) {
+          cowBottomRef.current = surface;
+        }
+      }
+
+      const isUnderwater = levelRef.current === 3 || levelRef.current === 4;
       if (isUnderwater) {
         if (downHeldRef.current) {
           underwaterBottomRef.current -= UNDERWATER_VERTICAL_SPEED * delta;
@@ -5592,7 +5874,13 @@ export default function GameScreen({
                 cowXRef.current,
                 cowBottomRef.current,
                 obstaclesRef.current
-              )
+              ),
+              levelRef.current === 5
+                ? getLevel5GroundSurface(
+                    cowXRef.current,
+                    obstaclesRef.current
+                  )
+                : 0
             );
 
         if (
@@ -5698,9 +5986,13 @@ export default function GameScreen({
             }
           }
 
-          if (nextBottom <= GROUND_HEIGHT && !overOpenHole) {
-            if (landingBottom === null || GROUND_HEIGHT > landingBottom) {
-              landingBottom = GROUND_HEIGHT;
+          const groundSurface = getLevel5GroundSurface(
+            cowXRef.current,
+            obstaclesRef.current
+          );
+          if (nextBottom <= groundSurface && !overOpenHole) {
+            if (landingBottom === null || groundSurface > landingBottom) {
+              landingBottom = groundSurface;
             }
           }
 
@@ -5718,6 +6010,41 @@ export default function GameScreen({
         }
 
         cowBottomRef.current = nextBottom;
+      }
+
+      if (!gameOverRef.current && !levelCompletedRef.current) {
+        const nowSeconds = performance.now() / 1000;
+        const cowCenterX = cowXRef.current + COW_WIDTH / 2;
+        for (const obstacle of obstaclesRef.current) {
+          if (obstacle.type !== 'ice_lake') {
+            continue;
+          }
+          const stage = obstacle.iceStage ?? 0;
+          const onSurface =
+            isGroundedRef.current &&
+            Math.abs(cowBottomRef.current - ICE_LAKE_SURFACE) <= 4 &&
+            cowCenterX >= obstacle.x &&
+            cowCenterX <= obstacle.x + obstacle.width;
+
+          if (stage === 0 && onSurface && Math.abs(velocityX) > 1) {
+            obstacle.iceStage = 1;
+            obstacle.iceStageUntil = nowSeconds + ICE_LAKE_STAGE_1_SECONDS;
+            setObstacles([...obstaclesRef.current]);
+          } else if (
+            stage === 1 &&
+            nowSeconds >= (obstacle.iceStageUntil ?? 0)
+          ) {
+            obstacle.iceStage = 2;
+            obstacle.iceStageUntil = nowSeconds + ICE_LAKE_STAGE_2_SECONDS;
+            setObstacles([...obstaclesRef.current]);
+          } else if (
+            stage === 2 &&
+            nowSeconds >= (obstacle.iceStageUntil ?? 0)
+          ) {
+            obstacle.iceStage = 3;
+            setObstacles([...obstaclesRef.current]);
+          }
+        }
       }
 
       if (!gameOverRef.current && !levelCompletedRef.current) {
@@ -5750,7 +6077,11 @@ export default function GameScreen({
       if (!gameOverRef.current) {
         const cowCenterX = cowXRef.current + COW_WIDTH / 2;
         for (const obstacle of obstaclesRef.current) {
-          if (obstacle.type !== 'hole_trap' || obstacle.holeOpen !== true) {
+          const openHole =
+            obstacle.type === 'hole_trap' && obstacle.holeOpen === true;
+          const brokenIce =
+            obstacle.type === 'ice_lake' && (obstacle.iceStage ?? 0) >= 3;
+          if (!openHole && !brokenIce) {
             continue;
           }
           if (
@@ -6238,6 +6569,13 @@ export default function GameScreen({
         }
       }
 
+      updateLevel5Wolves(
+        delta,
+        performance.now() / 1000,
+        cowXRef.current,
+        cowBottomRef.current
+      );
+
       // Update bullets: move them always to the right and resolve collisions.
       const bulletNowSeconds = performance.now() / 1000;
       if (bulletsRef.current.length > 0) {
@@ -6258,6 +6596,57 @@ export default function GameScreen({
             width: bullet.width,
             height: BULLET_RADIUS * 2,
           };
+
+          if (levelRef.current === 5) {
+            let hitWolf: WolfActor | null = null;
+            let nearestWolfDistance = Infinity;
+            for (const wolf of level5WolvesRef.current) {
+              if (wolf.state === 'defeated') {
+                continue;
+              }
+              const wolfRect = getWolfHitbox(wolf);
+              if (aabbOverlap(bulletRect, wolfRect)) {
+                const distance = Math.abs(
+                  wolfRect.x + wolfRect.width / 2 - bulletRect.x
+                );
+                if (distance < nearestWolfDistance) {
+                  nearestWolfDistance = distance;
+                  hitWolf = wolf;
+                }
+              }
+            }
+            if (hitWolf) {
+              const hitAt = bulletNowSeconds;
+              const defeated = damageLevel5Wolf(
+                hitWolf,
+                weapon.damage ?? 1,
+                hitAt
+              );
+              deathEffectIdRef.current += 1;
+              deathEffectsRef.current.push({
+                id: deathEffectIdRef.current,
+                x: hitWolf.x + hitWolf.width / 2,
+                y: hitWolf.bottom + hitWolf.height / 2,
+                born: hitAt,
+              });
+              if (defeated) {
+                scoreRef.current += WOLF_SCORE_REWARD;
+                setScore(scoreRef.current);
+                coinsRefCount.current += WOLF_COIN_REWARD;
+                setCoins(coinsRefCount.current);
+                for (let c = 0; c < WOLF_REWARD_COINS; c++) {
+                  floatingCoinsRef.current.push({
+                    id: Date.now() + c + hitWolf.id * 100,
+                    x: hitWolf.x + hitWolf.width / 2 + (c - 1) * 22,
+                    y: hitWolf.bottom + hitWolf.height / 2 + (c % 2) * 14,
+                    born: hitAt,
+                  });
+                }
+                setFloatingCoins([...floatingCoinsRef.current]);
+              }
+              continue;
+            }
+          }
 
           if (levelRef.current === 4) {
             const hitBirdIndex = birdsRef.current.findIndex((bird) => {
@@ -6337,6 +6726,7 @@ export default function GameScreen({
               obstacle.type === 'floor_spines' ||
               obstacle.type === 'water' ||
               obstacle.type === 'slime' ||
+              obstacle.type === 'ice_lake' ||
               obstacle.type === 'goal' ||
               obstacle.type === 'portal'
             ) {
@@ -6667,6 +7057,23 @@ cameraXRef.current = Math.max(0, cowXRef.current - CAMERA_OFFSET_X);
         }
       }
 
+      if (levelRef.current === 5) {
+        for (const wolf of level5WolvesRef.current) {
+          if (wolf.state !== 'waking' && wolf.state !== 'chasing') {
+            continue;
+          }
+          if (
+            aabbOverlap(
+              cowRect(cowXRef.current, cowBottomRef.current),
+              getWolfHitbox(wolf)
+            )
+          ) {
+            takeDamage();
+            break;
+          }
+        }
+      }
+
       for (const obstacle of obstaclesRef.current) {
         if (obstacle.type !== 'floor_spines') {
           continue;
@@ -6755,6 +7162,24 @@ cameraXRef.current = Math.max(0, cowXRef.current - CAMERA_OFFSET_X);
         if (intersectsHazard(cowXRef.current, cowBottomRef.current, obstacle)) {
           takeDamage();
           break;
+        }
+      }
+
+      if (
+        levelRef.current === 5 &&
+        iceSpikeRain.hazardActiveRef.current &&
+        !iceSpikeHitRef.current
+      ) {
+        const cowScreenLeft = cowXRef.current - cameraXRef.current;
+        const spikeWidth = screenWidth * ICE_SPIKE_OVERLAY_WIDTH_RATIO;
+        const spikeLeft = (screenWidth - spikeWidth) / 2;
+        if (
+          cowScreenLeft + COW_WIDTH > spikeLeft &&
+          cowScreenLeft < spikeLeft + spikeWidth
+        ) {
+          if (takeDamage()) {
+            iceSpikeHitRef.current = true;
+          }
         }
       }
 
@@ -6965,7 +7390,15 @@ cameraXRef.current = Math.max(0, cowXRef.current - CAMERA_OFFSET_X);
       cancelAnimationFrame(frameId);
       startLoopRef.current = null;
     };
-  }, [screenHeight, screenWidth, triggerStun]);
+  }, [
+    screenHeight,
+    screenWidth,
+    triggerStun,
+    iceSpikeRain.hazardActiveRef,
+    damageLevel5Wolf,
+    level5WolvesRef,
+    updateLevel5Wolves,
+  ]);
 
   const requestStart = useCallback(() => {
     startLoopRef.current?.();
@@ -6998,10 +7431,17 @@ cameraXRef.current = Math.max(0, cowXRef.current - CAMERA_OFFSET_X);
     clearStun();
     clearPortalTimer();
     clearLightningTimers();
+    resetLevel5Wolves();
     setLightningWarningX(null);
     setLightningStrikeX(null);
     resetCarriedProgress();
-  }, [clearLightningTimers, clearPortalTimer, clearStun, releaseGameplayInputs]);
+  }, [
+    clearLightningTimers,
+    clearPortalTimer,
+    clearStun,
+    releaseGameplayInputs,
+    resetLevel5Wolves,
+  ]);
 
   const handleBackToLevelsFromMenu = useCallback(() => {
     leaveLevelCleanly();
@@ -7019,16 +7459,28 @@ cameraXRef.current = Math.max(0, cowXRef.current - CAMERA_OFFSET_X);
       return;
     }
 
+    const onIceLake =
+      levelRef.current === 5 &&
+      isGroundedRef.current &&
+      isOverIceLake(cowXRef.current, obstaclesRef.current);
+
     if (leftHeldRef.current === rightHeldRef.current) {
-      // No direction held: stop instantly on the ground, but keep air
-      // inertia in the loop instead of cutting momentum abruptly.
-      if (isGroundedRef.current) {
+      // No direction held: stop instantly except on the level 5 ice, where
+      // the loop gradually slows the cow down instead of cutting momentum.
+      if (
+        isGroundedRef.current &&
+        (levelRef.current !== 5 || onIceLake)
+      ) {
         velocityXRef.current = 0;
       }
       return;
     }
 
-    const targetSpeed = !isGroundedRef.current ? AIR_MOVE_SPEED : MOVE_SPEED;
+    const targetSpeed = onIceLake
+      ? MOVE_SPEED * ICE_LAKE_SPEED_FACTOR
+      : !isGroundedRef.current
+        ? AIR_MOVE_SPEED
+        : MOVE_SPEED;
     velocityXRef.current = leftHeldRef.current ? -targetSpeed : targetSpeed;
   }, []);
 
@@ -7094,7 +7546,7 @@ cameraXRef.current = Math.max(0, cowXRef.current - CAMERA_OFFSET_X);
       return;
     }
 
-    if (levelRef.current >= 3) {
+    if (levelRef.current === 3 || levelRef.current === 4) {
       upHeldRef.current = true;
       requestStart();
       return;
@@ -7315,7 +7767,7 @@ let muzzleX: number;
         case 's':
         case 'S':
           event.preventDefault();
-          if (levelRef.current >= 3) {
+          if (levelRef.current === 3 || levelRef.current === 4) {
             handleDownPressIn();
           } else {
             handleDropPressIn();
@@ -7371,10 +7823,13 @@ let muzzleX: number;
   const restart = useCallback(() => {
     pausedRef.current = false;
     setSettingsOpen(false);
+    setIceSpikeResetKey((key) => key + 1);
+    iceSpikeHitRef.current = false;
     clearPortalTimer();
     clearLightningTimers();
     clearStun();
     resetLevel4State();
+    resetLevel5Wolves();
     const beforeLevel: CarriedProgress = {
       coins: coinsRefCount.current,
       ownedWeapons: [...ownedWeaponsRef.current],
@@ -7386,7 +7841,7 @@ let muzzleX: number;
     weaponRef.current = beforeLevel.weapon;
     const levelId = currentLevel;
     const nextPowerOrb =
-      levelId >= 3
+      levelId === 3 || levelId === 4
         ? { x: LEVEL3_POWER_ORB_X, bottom: LEVEL3_POWER_ORB_BOTTOM }
         : null;
     levelRef.current = levelId;
@@ -7396,7 +7851,7 @@ let muzzleX: number;
 
     cowXRef.current = PLAYER_START_X;
     cowBottomRef.current =
-      levelId >= 3 ? UNDERWATER_START_BOTTOM : GROUND_HEIGHT;
+      levelId === 3 || levelId === 4 ? UNDERWATER_START_BOTTOM : GROUND_HEIGHT;
     underwaterBottomRef.current = cowBottomRef.current;
     downHeldRef.current = false;
     upHeldRef.current = false;
@@ -7406,7 +7861,7 @@ let muzzleX: number;
     velocityXRef.current = 0;
     velocityYRef.current = 0;
     jumpCountRef.current = 0;
-    isGroundedRef.current = levelId < 3;
+    isGroundedRef.current = levelId < 3 || levelId === 5;
     inputRef.current = {
       left: false,
       right: false,
@@ -7497,6 +7952,7 @@ let muzzleX: number;
       now: performance.now() / 1000,
       isMoving: false,
       isGrounded: levelRef.current < 3,
+      isSlipping: false,
     });
     setFacing('right');
     setScore(0);
@@ -7522,6 +7978,7 @@ let muzzleX: number;
     clearLightningTimers,
     clearStun,
     resetLevel4State,
+    resetLevel5Wolves,
   ]);
 
   const advanceLevel = useCallback(() => {
@@ -7531,12 +7988,15 @@ let muzzleX: number;
     clearLightningTimers();
     clearStun();
     resetLevel4State();
+    resetLevel5Wolves();
+    setIceSpikeResetKey((key) => key + 1);
+    iceSpikeHitRef.current = false;
     const nextLevelId = Math.min(LEVELS.length, levelRef.current + 1);
     levelRef.current = nextLevelId;
     setCurrentLevel(nextLevelId);
     onLevelChange?.(nextLevelId);
     const nextPowerOrb =
-      nextLevelId >= 3
+      nextLevelId === 3 || nextLevelId === 4
         ? { x: LEVEL3_POWER_ORB_X, bottom: LEVEL3_POWER_ORB_BOTTOM }
         : null;
 
@@ -7555,7 +8015,9 @@ let muzzleX: number;
 
     cowXRef.current = PLAYER_START_X;
     cowBottomRef.current =
-      nextLevelId >= 3 ? UNDERWATER_START_BOTTOM : GROUND_HEIGHT;
+      nextLevelId === 3 || nextLevelId === 4
+        ? UNDERWATER_START_BOTTOM
+        : GROUND_HEIGHT;
     underwaterBottomRef.current = cowBottomRef.current;
     downHeldRef.current = false;
     upHeldRef.current = false;
@@ -7565,7 +8027,7 @@ let muzzleX: number;
     velocityXRef.current = 0;
     velocityYRef.current = 0;
     jumpCountRef.current = 0;
-    isGroundedRef.current = nextLevelId < 3;
+    isGroundedRef.current = nextLevelId < 3 || nextLevelId === 5;
     inputRef.current = {
       left: false,
       right: false,
@@ -7655,6 +8117,7 @@ let muzzleX: number;
       now: performance.now() / 1000,
       isMoving: false,
       isGrounded: levelRef.current < 3,
+      isSlipping: false,
     });
     setFacing('right');
     setScore(0);
@@ -7682,6 +8145,7 @@ let muzzleX: number;
     clearLightningTimers,
     clearStun,
     resetLevel4State,
+    resetLevel5Wolves,
   ]);
 
   // Portal: cuando absorbe a la vaquita, espera la animación y pasa al siguiente nivel.
@@ -7711,6 +8175,7 @@ let muzzleX: number;
       }
       if (kind === 'level5') {
         setLevelCompleted(true);
+        onLevelChange?.(5);
         onExit();
         return;
       }
@@ -7735,6 +8200,7 @@ let muzzleX: number;
     startBossBattle,
     killCowInstantly,
     goToLevelOne,
+    onLevelChange,
     onExit,
     clearStun,
   ]);
@@ -7846,8 +8312,9 @@ let muzzleX: number;
   // sobre el puño); los PNG 2.0 no traen el arma pintada.
   const hasWeapon = currentWeapon > 0 && !cowDead;
   const isShooting = muzzleFlashBorn > 0 && view.now - muzzleFlashBorn < 0.2;
+  const isSlipping = currentLevel === 5 && view.isSlipping && !cowDead;
   const walkFrame = Math.floor(view.now * 4) % 2;
-  const armedSprite = !hasWeapon
+  const armedSprite = !hasWeapon || isSlipping
     ? null
     : isShooting
       ? ARMED_COW_SPRITES.attack
@@ -7860,7 +8327,9 @@ let muzzleX: number;
   // (caminar, muerte) conservan exactamente los sprites de siempre.
   const cowSprite = cowDead
     ? IMG_COW_DEATH
-    : armedSprite
+    : isSlipping
+      ? IMG_COW_SLIP
+      : armedSprite
       ? isShooting
         ? IMG_COW_ATTACK_WEAPON
         : !view.isGrounded
@@ -7877,17 +8346,19 @@ let muzzleX: number;
             : IMG_COW_IDLE;
 
   const backgroundImage =
-    currentLevel === 4
-      ? level4Phase === 'sea'
-        ? IMG_BG_LEVEL_3
-        : level4Phase === 'boss' || lightningStrikeX === null
-          ? IMG_BG_LEVEL_4
-          : IMG_BG_LEVEL_4_DANGER
-      : currentLevel >= 3
-        ? IMG_BG_LEVEL_3
-        : currentLevel === 2
-          ? IMG_BG_LEVEL_2
-          : IMG_BG_LEVEL_1;
+    currentLevel === 5
+      ? IMG_BG_LEVEL_5
+      : currentLevel === 4
+        ? level4Phase === 'sea'
+          ? IMG_BG_LEVEL_3
+          : level4Phase === 'boss' || lightningStrikeX === null
+            ? IMG_BG_LEVEL_4
+            : IMG_BG_LEVEL_4_DANGER
+        : currentLevel >= 3
+          ? IMG_BG_LEVEL_3
+          : currentLevel === 2
+            ? IMG_BG_LEVEL_2
+            : IMG_BG_LEVEL_1;
 
   const lightningWarningScale = Math.min(
     LIGHTNING_WIDTH /
@@ -7928,29 +8399,40 @@ let muzzleX: number;
   // Recorte visible del sprite que se está dibujando (con o sin arma). Se usa
   // para centrar la vaquita sobre su caja de colisión y apoyar sus patas en el
   // suelo, sin las franjas transparentes del lienzo.
-  const cowContent = cowDead
-    ? COW_UNARMED_CONTENT.death
+  const cowContent = isSlipping
+    ? COW_SLIP_CONTENT
+    : cowDead
+      ? COW_UNARMED_CONTENT.death
+      : armedSprite
+        ? armedSprite.content
+        : isShooting
+          ? COW_UNARMED_CONTENT.attack
+          : !view.isGrounded
+            ? COW_UNARMED_CONTENT.jump
+            : view.isMoving && walkFrame === 1
+              ? COW_UNARMED_CONTENT.walk
+              : COW_UNARMED_CONTENT.idle;
+  const cowCanvasWidth = isSlipping
+    ? COW_SLIP_CANVAS.width
     : armedSprite
-      ? armedSprite.content
-      : isShooting
-        ? COW_UNARMED_CONTENT.attack
-        : !view.isGrounded
-          ? COW_UNARMED_CONTENT.jump
-          : view.isMoving && walkFrame === 1
-            ? COW_UNARMED_CONTENT.walk
-            : COW_UNARMED_CONTENT.idle;
-  const cowCanvasWidth = armedSprite
-    ? armedSprite.canvasWidth
-    : COW_SPRITE_CANVAS.width;
-  const cowCanvasHeight = armedSprite
-    ? armedSprite.canvasHeight
-    : COW_SPRITE_CANVAS.height;
+      ? armedSprite.canvasWidth
+      : COW_SPRITE_CANVAS.width;
+  const cowCanvasHeight = isSlipping
+    ? COW_SLIP_CANVAS.height
+    : armedSprite
+      ? armedSprite.canvasHeight
+      : COW_SPRITE_CANVAS.height;
 
   const absorbScale = (1 - absorbEase * 0.92) * (cowEmpowered ? COW_POWER_SCALE : 1);
   const cowRenderWidth = COW_WIDTH * absorbScale;
   const cowRenderHeight = COW_HEIGHT * absorbScale;
   const deadBoxScale = cowDead ? COW_UNARMED_CONTENT.idle.height / COW_UNARMED_CONTENT.death.height : 1;
-  const cowBoxWidth = cowRenderWidth * COW_RENDER_BOX_SCALE * deadBoxScale;
+  const cowBoxWidth = isSlipping
+    ? cowRenderWidth *
+      COW_RENDER_BOX_SCALE *
+      (COW_SPRITE_CANVAS.height / COW_SPRITE_CANVAS.width) *
+      (COW_SLIP_CANVAS.width / COW_SLIP_CONTENT.height)
+    : cowRenderWidth * COW_RENDER_BOX_SCALE * deadBoxScale;
   // La caja mantiene la proporción del lienzo para que `contain` no deje bandas
   // transparentes: así el dibujo toca el borde inferior (el suelo) de verdad.
   const cowBoxHeight = (cowBoxWidth * cowCanvasHeight) / cowCanvasWidth;
@@ -7963,7 +8445,9 @@ let muzzleX: number;
   const cowRestLeft =
     view.cowScreenX + (COW_WIDTH - cowContentWidth) / 2 - cowContentLeft;
   const cowRestBottom = view.cowBottom - cowContentBottomGap;
-  const cowBelowGround = currentLevel < 3 && view.cowBottom < GROUND_HEIGHT - 1;
+  const cowBelowGround =
+    (currentLevel < 3 || currentLevel === 5) &&
+    view.cowBottom < GROUND_HEIGHT - 1;
 
   const cowRenderLeft = portalAbsorb
     ? cowRestLeft +
@@ -8006,7 +8490,7 @@ let muzzleX: number;
   // Arma sobre el sprite de sirena: se coloca en la mano levantada igual que en
   // los niveles 1 y 2, usando el recorte real del PNG del arma.
   const mermaidWeapon = (() => {
-    if (currentLevel < 3 || currentWeapon === 0 || cowDead) {
+    if (currentLevel !== 3 || currentWeapon === 0 || cowDead) {
       return null;
     }
     const weapon = WEAPONS[currentWeapon];
@@ -8042,11 +8526,14 @@ let muzzleX: number;
     (level: number) => {
       pausedRef.current = false;
       setSettingsOpen(false);
+      setIceSpikeResetKey((key) => key + 1);
+      iceSpikeHitRef.current = false;
       closeShop();
       clearPortalTimer();
       clearLightningTimers();
       clearStun();
       resetLevel4State();
+      resetLevel5Wolves();
       inputRef.current = {
         left: false,
         right: false,
@@ -8065,7 +8552,7 @@ let muzzleX: number;
       velocityXRef.current = 0;
       velocityYRef.current = 0;
       jumpCountRef.current = 0;
-      isGroundedRef.current = level < 3;
+      isGroundedRef.current = level < 3 || level === 5;
       gameOverRef.current = false;
       setGameOver(false);
       portalAbsorbRef.current = false;
@@ -8083,20 +8570,35 @@ let muzzleX: number;
       onSelectLevel,
       clearStun,
       resetLevel4State,
+      resetLevel5Wolves,
     ]
   );
 
   const shopPanelWidth = Math.min(320, screenWidth * 0.86);
   const letreroModalWidth = Math.min(screenWidth * 0.9, screenHeight * 1.55);
+  const iceSpikeWidth = screenWidth * ICE_SPIKE_OVERLAY_WIDTH_RATIO;
+  const iceSpikeHeight =
+    (iceSpikeWidth * IMG_ICE_SPIKE_CANVAS_HEIGHT) /
+    IMG_ICE_SPIKE_CANVAS_WIDTH;
   const isInvulnerable = view.now * 1000 < invulnerableUntil;
   const cowBlinkOpacity =
     isInvulnerable && Math.floor(view.now * 10) % 2 === 0 ? 0.45 : 1;
+  const iceSinkOpacity =
+    currentLevel === 5 && view.cowBottom < GROUND_HEIGHT
+      ? Math.max(
+          0,
+          1 +
+            (view.cowBottom - GROUND_HEIGHT) /
+              (GROUND_HEIGHT - HOLE_DEATH_BOTTOM)
+        )
+      : 1;
 
   return (
-    <View
+    <Reanimated.View
       style={[
         styles.container,
         { width: '100%', height: '100%', overflow: 'hidden' },
+        iceSpikeRain.shakeStyle,
       ]}
     >
       <Image
@@ -8179,7 +8681,7 @@ let muzzleX: number;
             {bossHp}/
             {currentLevel === 4
               ? GARGOYLE_MAX_HP
-              : currentLevel >= 3
+              : currentLevel === 3
                 ? DRAGON_HEALTH
                 : BOSS_MAX_HP}
           </Text>
@@ -8189,17 +8691,19 @@ let muzzleX: number;
       {/* El suelo se dibuja antes que el agua y los obstáculos para que el
           lago pueda ocupar visualmente todo el piso. El nivel 2 usa una
           paleta oscura acorde a su fondo. */}
-      {currentLevel < 4 && (
+      {(currentLevel < 4 || currentLevel === 5) && (
         <View
           style={[
             styles.ground,
             currentLevel === 2 && styles.groundNight,
             currentLevel === 3 && styles.groundUnderwater,
+            currentLevel === 5 && styles.groundFinal,
           ]}
         >
           <GroundSurface
             isNight={currentLevel === 2}
             isUnderwater={currentLevel === 3}
+            isFinal={currentLevel === 5}
           />
         </View>
       )}
@@ -8243,6 +8747,8 @@ let muzzleX: number;
                 now={view.now}
               />
             );
+          case 'ice_lake':
+            return <IceLakeTrap key={obstacle.id} obstacle={obstacle} left={left} />;
           case 'hole_trap':
             return (
               <HoleTrapObstacle
@@ -8420,6 +8926,25 @@ let muzzleX: number;
             return null;
         }
       })}
+
+      {currentLevel === 5 &&
+        level5Wolves.map((wolf) => (
+          <WolfEnemy
+            key={wolf.id}
+            left={Number(wolf.x - view.cameraX)}
+            bottom={wolf.bottom}
+            width={wolf.width}
+            height={wolf.height}
+            state={wolf.state}
+            facing={wolf.facing}
+            hitFlash={
+              wolf.lastHitAt !== undefined && view.now - wolf.lastHitAt < 0.2
+            }
+            paused={
+              settingsOpen || letreroOpen || shopOpen || gameOver || levelCompleted
+            }
+          />
+        ))}
 
       {currentLevel === 4 &&
         level4Phase !== 'sea' &&
@@ -8677,23 +9202,24 @@ let muzzleX: number;
         );
       })}
 
-      {currentLevel < 3 && view.now - muzzleFlashBorn < 0.12 && (
-        <View
-          style={[
-            styles.muzzleFlash,
-            {
-              left: Number(
-                facing === 'right'
-                  ? cowRenderLeft + muzzleLocalX
-                  : cowRenderLeft + muzzleBoxWidth - muzzleLocalX
-              ),
-              bottom: Number(
-                cowRenderBottom + muzzleBoxHeight - muzzleLocalYFromTop
-              ),
-            },
-          ]}
-        />
-      )}
+      {(currentLevel < 3 || currentLevel === 5) &&
+        view.now - muzzleFlashBorn < 0.12 && (
+          <View
+            style={[
+              styles.muzzleFlash,
+              {
+                left: Number(
+                  facing === 'right'
+                    ? cowRenderLeft + muzzleLocalX
+                    : cowRenderLeft + muzzleBoxWidth - muzzleLocalX
+                ),
+                bottom: Number(
+                  cowRenderBottom + muzzleBoxHeight - muzzleLocalYFromTop
+                ),
+              },
+            ]}
+          />
+        )}
 
       {currentLevel === 4 && level4Phase === 'run' &&
         level4Portals.map((portal) => (
@@ -8811,7 +9337,7 @@ let muzzleX: number;
             },
           ]}
         />
-      ) : currentLevel >= 3 ? (
+      ) : currentLevel === 3 ? (
         <MermaidCow
           facing={facing}
           isMoving={view.isMoving}
@@ -8838,7 +9364,7 @@ let muzzleX: number;
           facing={facing}
           width={cowBoxWidth}
           height={cowBoxHeight}
-          isMoving={view.isMoving}
+          isMoving={view.isMoving && !isSlipping}
           isJumping={!view.isGrounded}
           spriteSource={cowSprite}
           resizeMode={cowDead ? 'cover' : 'contain'}
@@ -8849,7 +9375,7 @@ let muzzleX: number;
               left: Number(cowRenderLeft),
               bottom: Number(cowRenderBottom),
               zIndex: cowBelowGround ? 5 : undefined,
-              opacity: (1 - absorbEase) * cowBlinkOpacity,
+              opacity: (1 - absorbEase) * cowBlinkOpacity * iceSinkOpacity,
             },
           ]}
         />
@@ -8869,6 +9395,37 @@ let muzzleX: number;
             onSinkComplete={handleMudSinkComplete}
           />
         ))}
+
+      {currentLevel === 5 && iceSpikeRain.phase !== 'idle' && (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { zIndex: 6 }]}
+        >
+          {iceSpikeRain.phase === 'warning' ? (
+            <Image
+              source={IMG_ICE_SPIKE_WARNING}
+              style={{ width: '100%', height: '100%' }}
+              resizeMode="contain"
+              fadeDuration={0}
+              accessible={false}
+            />
+          ) : (
+            <Image
+              source={IMG_ICE_SPIKE_FRAMES[iceSpikeRain.frameIndex]}
+              style={{
+                position: 'absolute',
+                left: (screenWidth - iceSpikeWidth) / 2,
+                bottom: GROUND_HEIGHT - 10,
+                width: iceSpikeWidth,
+                height: iceSpikeHeight,
+              }}
+              resizeMode="contain"
+              fadeDuration={0}
+              accessible={false}
+            />
+          )}
+        </View>
+      )}
 
       <CurrentScore score={score} top={16 + insets.top} />
 
@@ -8935,7 +9492,7 @@ let muzzleX: number;
         onJumpPressOut={handleJumpPressOut}
         onDownPressIn={handleDownPressIn}
         onDownPressOut={handleDownPressOut}
-        showDown={currentLevel >= 3}
+        showDown={currentLevel === 3 || currentLevel === 4}
         onShootPressIn={handleShootPressIn}
         onShootPressOut={handleShootPressOut}
       />
@@ -9121,7 +9678,7 @@ let muzzleX: number;
         onExit={onExit}
         onSelectLevel={onSelectLevel ? handleDebugSelectLevel : undefined}
       />
-    </View>
+    </Reanimated.View>
   );
 }
 
@@ -9130,6 +9687,7 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
     overflow: 'hidden',
+    backgroundColor: '#cfe9f4',
   },
   backgroundLayer: {
     position: 'absolute',
@@ -9512,6 +10070,10 @@ const styles = StyleSheet.create({
   groundUnderwater: {
     backgroundColor: '#0d3a4d',
     borderTopColor: '#082736',
+  },
+  groundFinal: {
+    backgroundColor: 'rgba(205, 232, 242, 0.9)',
+    borderTopColor: 'rgba(255, 255, 255, 0.95)',
   },
   groundFog: {
     position: 'absolute',

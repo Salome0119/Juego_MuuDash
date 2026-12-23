@@ -7,7 +7,7 @@ const { Pool } = require('pg');
 const PORT = Number(process.env.PORT || 4000);
 const DATABASE_URL = process.env.DATABASE_URL;
 const TOKEN_SECRET = process.env.TOKEN_SECRET || 'dev-secret-change-me';
-const MAX_LEVEL = 4;
+const MAX_LEVEL = 5;
 const MAX_WEAPONS = 5;
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 
