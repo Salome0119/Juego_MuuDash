@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const LEVEL_COUNT = 4;
+const LEVEL_COUNT = 5;
 const CARD_ASPECT = 0.72;
 
 const LEVEL_COVERS = [
@@ -17,6 +17,7 @@ const LEVEL_COVERS = [
   require('../../assets/portada_nivel2.webp'),
   require('../../assets/portada_nivel3.webp'),
   require('../../assets/portada_nivel4.webp'),
+  require('../../assets/portada_nivel5.webp'),
 ];
 
 export interface LevelSelectScreenProps {
